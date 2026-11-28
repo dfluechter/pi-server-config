@@ -3,7 +3,7 @@ set -euo pipefail
 
 # ==============================================================================
 # Datei: git-sync-configs.sh
-# Beschreibung: Synchronisiert System-, Netzwerk-, Pi-hole- & Minecraft-Configs
+# Beschreibung: Synchronisiert System-, Netzwerk-, Pi-hole-, Docker- & Minecraft-Configs
 # Host: raspi5
 # ==============================================================================
 
@@ -19,6 +19,8 @@ REPO_DIR="${HOME}/pi-server-config"
 CONFIG_DIR="${REPO_DIR}/config"
 MC_SOURCE_DIR="${HOME}/minecraft-server"
 MC_DEST_DIR="${REPO_DIR}/minecraft"
+PAPERLESS_SOURCE_DIR="${HOME}/paperless"
+PAPERLESS_DEST_DIR="${REPO_DIR}/paperless"
 CURRENT_USER="$(id -un)"
 CURRENT_GROUP="$(id -gn)"
 
@@ -31,14 +33,12 @@ echo -e "${BLUE}================================================================
 log_info "Starte Konfigurations-Backup für Host: $(hostname)"
 echo -e "${BLUE}=================================================================${NC}"
 
-# Nicht mehr benötigte Altlasten (X11/TFT & Docker) aus dem Repo entfernen
-rm -rf "${CONFIG_DIR}/system/xorg.conf.d" \
-       "${CONFIG_DIR}/docker" \
-       "${REPO_DIR}/docker"
+# Nicht mehr benötigte X11/TFT-Altlasten aus dem Repo entfernen
+rm -rf "${CONFIG_DIR}/system/xorg.conf.d"
 
 # Ziel-Ordnerstruktur sicherstellen
 mkdir -p "${CONFIG_DIR}"/{system/{systemd,usr_local_bin},samba,pihole,unbound/unbound.conf.d}
-mkdir -p "${REPO_DIR}/scripts"
+mkdir -p "${REPO_DIR}/scripts" "${PAPERLESS_DEST_DIR}"
 mkdir -p "${MC_DEST_DIR}"/{config,plugins/{Geyser-Spigot,squaremap,Chunky},worlds}
 
 # Hilfsfunktion zum sicheren Kopieren einzelner Dateien
@@ -113,7 +113,7 @@ rm -rf "${CONFIG_DIR}/system/usr_local_bin/"*
 if [[ -d "/usr/local/bin" ]]; then
     sudo find /usr/local/bin -maxdepth 1 -type f ! -name "pihole" -exec cp {} "${CONFIG_DIR}/system/usr_local_bin/" \;
     sudo chown -R "${CURRENT_USER}:${CURRENT_GROUP}" "${CONFIG_DIR}/system/usr_local_bin"
-    log_ok "Gesichert: Eigene Skripte aus /usr/local/bin/"
+    log_ok "Gesichert: Eigene Skripte aus /usr/local/bin/ (inkl. mc-start, falls vorhanden)"
 fi
 
 log_section "5. Netzwerk, Pi-hole v6 & Unbound"
@@ -129,7 +129,14 @@ if [[ -d "/etc/unbound/unbound.conf.d" ]]; then
     log_ok "Gesichert: /etc/unbound/unbound.conf.d/*"
 fi
 
-log_section "6. Minecraft Server Konfigurationen (~/minecraft-server)"
+log_section "6. Paperless-ngx / Docker Compose (ohne .env)"
+if [[ -d "$PAPERLESS_SOURCE_DIR" ]]; then
+    copy_file "${PAPERLESS_SOURCE_DIR}/docker-compose.yml" "${PAPERLESS_DEST_DIR}/docker-compose.yml"
+else
+    log_skip "Paperless-Verzeichnis ${PAPERLESS_SOURCE_DIR} nicht gefunden."
+fi
+
+log_section "7. Minecraft Server Konfigurationen (~/minecraft-server)"
 if [[ -d "$MC_SOURCE_DIR" ]]; then
     mc_files=(
         "server.properties"
@@ -137,6 +144,7 @@ if [[ -d "$MC_SOURCE_DIR" ]]; then
         "spigot.yml"
         "permissions.yml"
         "update-paper.sh"
+        "mc-start"
         "config/paper-global.yml"
         "config/paper-world-defaults.yml"
         "plugins/Geyser-Spigot/config.yml"
@@ -150,7 +158,7 @@ else
     log_skip "Minecraft-Verzeichnis ${MC_SOURCE_DIR} nicht gefunden."
 fi
 
-log_section "7. Crontabs"
+log_section "8. Crontabs"
 if crontab -l > "${CONFIG_DIR}/system/user_crontab.txt" 2>/dev/null; then
     log_ok "Benutzer-Crontab gesichert."
 else

@@ -140,7 +140,7 @@ if [ -f "$REPO_DIR/scripts/hooks/pre-commit" ] && [ -d "$REPO_DIR/.git/hooks" ];
   log_ok "Lokaler Git Pre-Commit-Hook aktiviert."
 fi
 
-# 3. Eigene CLI-Tools (/usr/local/bin) & Systemd-Units
+# 3. Eigene CLI-Tools (/usr/local/bin, inkl. mc-start) & Systemd-Units
 log_info "3. Stelle Skripte in /usr/local/bin und Systemd-Units wieder her..."
 if [ -d "$REPO_DIR/config/system/usr_local_bin" ]; then
   for bin_file in "$REPO_DIR"/config/system/usr_local_bin/*; do
@@ -234,16 +234,28 @@ else
   log_info "7. Netzwerk-Profil übersprungen (nutze --with-network zum Aktivieren)."
 fi
 
-# 8. Minecraft-Server Konfigurationen (~/minecraft-server)
-log_info "8. Stelle Minecraft-Konfigurationen wieder her..."
+# 8. Paperless-ngx / Docker Compose (ohne .env)
+log_info "8. Stelle Paperless-ngx Docker-Compose-Konfiguration wieder her..."
+PAPERLESS_DIR="$TARGET_HOME/paperless"
+if [ -f "$REPO_DIR/paperless/docker-compose.yml" ]; then
+  backup_and_copy_user "$REPO_DIR/paperless/docker-compose.yml" "$PAPERLESS_DIR/docker-compose.yml" 644
+  if [ ! -f "$PAPERLESS_DIR/.env" ]; then
+    log_warn "$PAPERLESS_DIR/.env fehlt noch – bitte lokal anlegen (chmod 600), bevor 'docker compose up -d' startet."
+  fi
+fi
+
+# 9. Minecraft-Server Konfigurationen (~/minecraft-server)
+log_info "9. Stelle Minecraft-Konfigurationen wieder her..."
 MC_DIR="$TARGET_HOME/minecraft-server"
 if [ -d "$REPO_DIR/minecraft" ]; then
   for mc_file in server.properties bukkit.yml spigot.yml permissions.yml; do
     [ -f "$REPO_DIR/minecraft/$mc_file" ] && \
       backup_and_copy_user "$REPO_DIR/minecraft/$mc_file" "$MC_DIR/$mc_file" 644
   done
-  [ -f "$REPO_DIR/minecraft/update-paper.sh" ] && \
-    backup_and_copy_user "$REPO_DIR/minecraft/update-paper.sh" "$MC_DIR/update-paper.sh" 755
+  for mc_bin in update-paper.sh mc-start; do
+    [ -f "$REPO_DIR/minecraft/$mc_bin" ] && \
+      backup_and_copy_user "$REPO_DIR/minecraft/$mc_bin" "$MC_DIR/$mc_bin" 755
+  done
 
   for cfg_file in paper-global.yml paper-world-defaults.yml; do
     [ -f "$REPO_DIR/minecraft/config/$cfg_file" ] && \
@@ -256,8 +268,8 @@ if [ -d "$REPO_DIR/minecraft" ]; then
   done
 fi
 
-# 9. Systemd neu laden & Dienste prüfen
-log_info "9. Lade Systemd-Konfiguration neu..."
+# 10. Systemd neu laden & Dienste prüfen
+log_info "10. Lade Systemd-Konfiguration neu..."
 run_cmd sudo systemctl daemon-reload
 
 echo "================================================================="
@@ -266,5 +278,6 @@ echo "Sicherung vorheriger Dateien: $BACKUP_DIR"
 echo "Nächste manuelle Schritte bei kompletter Neuinstallation:"
 echo "  1. Pi-hole Web-Passwort setzen:   sudo pihole setpassword"
 echo "  2. Samba-Passwort setzen:         sudo smbpasswd -a $TARGET_USER"
-echo "  3. Dienste aktivieren/neu starten: sudo systemctl restart unbound pihole-FTL smbd pihole-games-webhook"
+echo "  3. Paperless-.env anlegen & starten: chmod 600 ~/paperless/.env && docker compose -f ~/paperless/docker-compose.yml up -d"
+echo "  4. Dienste aktivieren/neu starten: sudo systemctl restart unbound pihole-FTL smbd pihole-games-webhook"
 echo "================================================================="
