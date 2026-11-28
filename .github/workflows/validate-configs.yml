@@ -62,11 +62,11 @@ steps:
 
       if [ -f "paperless/docker-compose.yml" ]; then
         echo "Checking paperless/docker-compose.yml structure"
-        python3 -c '
-import yaml
-data = yaml.safe_load(open("paperless/docker-compose.yml", encoding="utf-8"))
-assert isinstance(data, dict) and "services" in data, "Missing services in docker-compose.yml"
-'
+        python3 - <<'PYEOF'
+      import yaml
+      data = yaml.safe_load(open("paperless/docker-compose.yml", encoding="utf-8"))
+      assert isinstance(data, dict) and "services" in data, "Missing services in docker-compose.yml"
+      PYEOF
       fi
 
   - name: Validate TOML files and Python scripts
@@ -113,6 +113,3 @@ assert isinstance(data, dict) and "services" in data, "Missing services in docke
       if [ "$HITS" -gt 0 ]; then
         exit 1
       fi
-EOF
-head -n 5 .github/workflows/validate-configs.yml
-python3 -c 'import yaml; d = yaml.safe_load(open(".github/workflows/validate-configs.yml", encoding="utf-8")); assert "jobs" in d and "validate" in d["jobs"]'
