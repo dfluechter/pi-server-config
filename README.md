@@ -155,130 +155,133 @@ pi-server-config/
 ├── git-sync-configs.sh                # Hauptskript zur Synchronisation aller System-Configs
 └── README.md
 ```
-Erste Schritte
-Voraussetzungen
-Raspberry Pi 5 Model B Rev 1.0 mit X15 Lite 128 GB M.2 NVMe SSD
 
-Raspberry Pi OS Lite (64-Bit / aarch64) mit Hostname raspi5 und lokaler Domain .home
+---
 
-Installiertes git, python3 (ab 3.11 für tomllib), rsync, shellcheck sowie Docker Engine + Docker Compose Plugin
+## Erste Schritte
 
-Konfigurierter SSH-Key (Ed25519) für GitHub-Commits
+### Voraussetzungen
 
-Einrichtung
-Repository auf dem Raspberry Pi klonen:
+- Raspberry Pi 5 Model B Rev 1.0 mit X15 Lite 128 GB M.2 NVMe SSD
+- Raspberry Pi OS Lite (64-Bit / `aarch64`) mit Hostname `raspi5` und lokaler Domain `.home`
+- Installiertes `git`, `python3` (ab 3.11 für `tomllib`), `rsync`, `shellcheck` sowie Docker Engine + Docker Compose Plugin
+- Konfigurierter SSH-Key (Ed25519) für GitHub-Commits
 
-Bash
-git clone [https://github.com/dfluechter/pi-server-config.git](https://github.com/dfluechter/pi-server-config.git) ~/pi-server-config
-cd ~/pi-server-config
-Lokalen Pre-Commit-Hook aktivieren und ausführbar machen, damit keine Secrets committet werden können:
+### Einrichtung
 
-Bash
-cp scripts/hooks/pre-commit .git/hooks/pre-commit
-chmod +x scripts/hooks/pre-commit .git/hooks/pre-commit
-Erste Synchronisation der lokalen Konfigurationsdateien ausführen:
+1. Repository auf dem Raspberry Pi klonen:
+   ```bash
+   git clone [https://github.com/dfluechter/pi-server-config.git](https://github.com/dfluechter/pi-server-config.git) ~/pi-server-config
+   cd ~/pi-server-config
+   ```
+2. Lokalen Pre-Commit-Hook aktivieren und ausführbar machen, damit keine Secrets committet werden können:
+   ```bash
+   cp scripts/hooks/pre-commit .git/hooks/pre-commit
+   chmod +x scripts/hooks/pre-commit .git/hooks/pre-commit
+   ```
+3. Erste Synchronisation der lokalen Konfigurationsdateien ausführen:
+   ```bash
+   bash git-sync-configs.sh
+   ```
 
-Bash
-bash git-sync-configs.sh
-Verwendung
-Systemkonfigurationen sichern, prüfen und pushen:
+---
 
-Bash
-cd ~/pi-server-config
-bash git-sync-configs.sh
-git status -s
-git add -A
-bash scripts/hooks/pre-commit
-git commit -m "chore(config): sync server configurations"
-git pull --rebase origin main
-git push origin main
-Konfigurationen auf einem neu aufgesetzten Pi wiederherstellen:
+## Verwendung
 
-Bash
-bash ~/pi-server-config/scripts/restore.sh --dry-run      # Vorschau ohne Änderungen
-bash ~/pi-server-config/scripts/restore.sh --with-network # Vollständiger Restore inkl. eth0-Profil
-Lokale Dienste im Heimnetzwerk aufrufen:
+- **Systemkonfigurationen sichern, prüfen und pushen:**
+  ```bash
+  cd ~/pi-server-config
+  bash git-sync-configs.sh
+  git status -s
+  git add -A
+  bash scripts/hooks/pre-commit
+  git commit -m "chore(config): sync server configurations"
+  git pull --rebase origin main
+  git push origin main
+  ```
+- **Konfigurationen auf einem neu aufgesetzten Pi wiederherstellen:**
+  ```bash
+  bash ~/pi-server-config/scripts/restore.sh --dry-run      # Vorschau ohne Änderungen
+  bash ~/pi-server-config/scripts/restore.sh --with-network # Vollständiger Restore inkl. eth0-Profil
+  ```
+- **Lokale Dienste im Heimnetzwerk aufrufen:**
+  ```text
+  Pi-hole Admin:    [http://pi.hole/admin](http://pi.hole/admin)  oder  [http://raspi5.home/admin](http://raspi5.home/admin)
+  Paperless-ngx:    [http://paperless.home:8010](http://paperless.home:8010)
+  Squaremap (MC):   [http://raspi5.home:8080](http://raspi5.home:8080)
+  Samba Consume:    \\raspi5.home\paperless-consume
+  ```
+- **Paperless-ngx Stack verwalten:**
+  ```bash
+  cd ~/paperless
+  chmod 600 ~/paperless/.env
+  docker compose ps
+  docker compose pull && docker compose up -d
+  ```
+- **Pi-hole-Gruppe `Android-Spiele` per CLI steuern:**
+  ```bash
+  sudo pihole-games-toggle status   # Aktuellen Status abfragen
+  sudo pihole-games-toggle on       # Gruppe aktivieren
+  sudo pihole-games-toggle off      # Gruppe deaktivieren
+  sudo pihole-games-toggle toggle   # Zustand umschalten
+  ```
+- **Pi-hole-Gruppe per LAN-Webhook vom Smartphone umschalten:**
+  ```text
+  http://<PI-IPv4>:8765/toggle?token=<WEBHOOK_TOKEN>
+  ```
+- **Server-Status prüfen:**
+  ```bash
+  bash ~/pi-server-config/scripts/status.sh
+  ```
 
-Plaintext
-Pi-hole Admin:    [http://pi.hole/admin](http://pi.hole/admin)  oder  [http://raspi5.home/admin](http://raspi5.home/admin)
-Paperless-ngx:    [http://paperless.home:8010](http://paperless.home:8010)
-Squaremap (MC):   [http://raspi5.home:8080](http://raspi5.home:8080)
-Samba Consume:    \\raspi5.home\paperless-consume
-Paperless-ngx Stack verwalten:
+---
 
-Bash
-cd ~/paperless
-chmod 600 ~/paperless/.env
-docker compose ps
-docker compose pull && docker compose up -d
-Pi-hole-Gruppe Android-Spiele per CLI steuern:
+## Disaster Recovery & Backup-Strategie
 
-Bash
-sudo pihole-games-toggle status   # Aktuellen Status abfragen
-sudo pihole-games-toggle on       # Gruppe aktivieren
-sudo pihole-games-toggle off      # Gruppe deaktivieren
-sudo pihole-games-toggle toggle   # Zustand umschalten
-Pi-hole-Gruppe per LAN-Webhook vom Smartphone umschalten:
+Da binäre SSD-Vollabbilder (`.img`) groß sind und unzensierte Zugangsdaten enthalten, ist die Wiederherstellung zweistufig aufgebaut:
 
-Plaintext
-http://<PI-IPv4>:8765/toggle?token=<WEBHOOK_TOKEN>
-Server-Status prüfen:
+1. **Konfigurations- & Code-Basis (dieses Repository):**
+   - Alle System-, Netzwerk-, Pi-hole-, Unbound-, Samba-, Jellyfin-, Docker- und Minecraft-Konfigurationen sind versioniert und maskiert auf GitHub gesichert.
+   - Nach einer Neuinstallation von **Raspberry Pi OS Lite (64-Bit)** auf einer M.2-SSD stellt `scripts/restore.sh` Dateien, Systemd-Units und Skripte reproduzierbar wieder her.
+2. **Offline-Vollimage & Dokumenten-Backup (lokal / NAS):**
+   - Komprimierte Block-Backups der gesamten 128 GB NVMe-SSD (inklusive Betriebssystem, Datenbanken, Paperless-Medienarchiv und Minecraft-Welten) sowie `paperless/export`-Sicherungen verbleiben lokal bzw. auf externen Medien/NAS.
 
-Bash
-bash ~/pi-server-config/scripts/status.sh
-Disaster Recovery & Backup-Strategie
-Da binäre SSD-Vollabbilder (.img) groß sind und unzensierte Zugangsdaten enthalten, ist die Wiederherstellung zweistufig aufgebaut:
+---
 
-Konfigurations- & Code-Basis (dieses Repository):
+## Sicherheitskonzept
 
-Alle System-, Netzwerk-, Pi-hole-, Unbound-, Samba-, Jellyfin-, Docker- und Minecraft-Konfigurationen sind versioniert und maskiert auf GitHub gesichert.
+- **Striktes Secret-Management:** Geheime Tokens und Zugangsdaten (z. B. `WEBHOOK_TOKEN` in `/etc/default/pihole-games-webhook`, `PAPERLESS_SECRET_KEY` und `POSTGRES_PASSWORD` in `~/paperless/.env` sowie Samba-Passwörter in `tdbsam`) bleiben ausschließlich lokal auf dem Raspberry Pi (`chmod 600`) und werden nicht ins Repository übernommen.
+- **Automatische Maskierung:** `git-sync-configs.sh` bereinigt Passwörter und API-Keys in Dateien wie `/etc/fstab` oder Shell-Konfigurationen vor dem Kopieren.
+- **Read-Only-System-Audits:** Dokumentationsläufe über `omp` (`server-doc-auditor`) greifen außerhalb von `~/pi-workspace` ausschließlich lesend auf das System zu und maskieren sensible Werte.
+- **Zweistufige Prüfung:** Sowohl der lokale Git-Hook (`scripts/hooks/pre-commit`) als auch der GitHub-Actions-Workflow (`.github/workflows/validate-configs.yml`) prüfen Skripte, YAML/TOML/Python-Dateien und potenzielle Secret-Treffer.
 
-Nach einer Neuinstallation von Raspberry Pi OS Lite (64-Bit) auf einer M.2-SSD stellt scripts/restore.sh Dateien, Systemd-Units und Skripte reproduzierbar wieder her.
+---
 
-Offline-Vollimage & Dokumenten-Backup (lokal / NAS):
+## Roadmap
 
-Komprimierte Block-Backups der gesamten 128 GB NVMe-SSD (inklusive Betriebssystem, Datenbanken, Paperless-Medienarchiv und Minecraft-Welten) sowie paperless/export-Sicherungen verbleiben lokal bzw. auf externen Medien/NAS.
+- [x] Pi-hole v6 mit Unbound (DNSSEC auf Port 5335) & autoritativem DHCP einrichten
+- [x] Client-spezifische Filtergruppen (`Default` & `Android-Spiele`) inkl. 1-Klick-Webhook implementieren
+- [x] PaperMC Minecraft-Server mit GeyserMC, Floodgate, Squaremap, Chunky und `mc-start` konfigurieren
+- [x] Lokale Netzwerk-Domain auf `.home` (`raspi5.home`) vereinheitlichen und `.local`-Konflikte beseitigen
+- [x] Docker Engine & Paperless-ngx (`http://paperless.home:8010`) inkl. Samba-Freigabe (`paperless-consume`) und Scan-to-SMB einrichten
+- [x] Konfigurations-Sync (`git-sync-configs.sh`), `restore.sh`, Pre-Commit-Hook und CI-Validierung (`validate-configs.yml`) integrieren und bereinigen
+- [x] Automatisierte System-Audits via `oh-my-pi` (`omp`) für den lokalen Obsidian-Vault einrichten
+- [x] Wöchentlichen GitHub-Actions-Check für neue PaperMC- und Plugin-Versionen hinzufügen
+- [ ] Monatlichen Systemd-Timer für automatische Unbound Root-Hints-Updates ergänzen
 
-Sicherheitskonzept
-Striktes Secret-Management: Geheime Tokens und Zugangsdaten (z. B. WEBHOOK_TOKEN in /etc/default/pihole-games-webhook, PAPERLESS_SECRET_KEY und POSTGRES_PASSWORD in ~/paperless/.env sowie Samba-Passwörter in tdbsam) bleiben ausschließlich lokal auf dem Raspberry Pi (chmod 600) und werden nicht ins Repository übernommen.
+---
 
-Automatische Maskierung: git-sync-configs.sh bereinigt Passwörter und API-Keys in Dateien wie /etc/fstab oder Shell-Konfigurationen vor dem Kopieren.
+## Kontakt
 
-Read-Only-System-Audits: Dokumentationsläufe über omp (server-doc-auditor) greifen außerhalb von ~/pi-workspace ausschließlich lesend auf das System zu und maskieren sensible Werte.
+**Dominik Flüchter** – [@dfluechter](https://github.com/dfluechter)  
+Projekt-Link: [https://github.com/dfluechter/pi-server-config](https://github.com/dfluechter/pi-server-config)
 
-Zweistufige Prüfung: Sowohl der lokale Git-Hook (scripts/hooks/pre-commit) als auch der GitHub-Actions-Workflow (.github/workflows/validate-configs.yml) prüfen Skripte, YAML/TOML/Python-Dateien und potenzielle Secret-Treffer.
+---
 
-Roadmap
-[x] Pi-hole v6 mit Unbound (DNSSEC auf Port 5335) & autoritativem DHCP einrichten
+## Danksagungen
 
-[x] Client-spezifische Filtergruppen (Default & Android-Spiele) inkl. 1-Klick-Webhook implementieren
-
-[x] PaperMC Minecraft-Server mit GeyserMC, Floodgate, Squaremap, Chunky und mc-start konfigurieren
-
-[x] Lokale Netzwerk-Domain auf .home (raspi5.home) vereinheitlichen und .local-Konflikte beseitigen
-
-[x] Docker Engine & Paperless-ngx (http://paperless.home:8010) inkl. Samba-Freigabe (paperless-consume) und Scan-to-SMB einrichten
-
-[x] Konfigurations-Sync (git-sync-configs.sh), restore.sh, Pre-Commit-Hook und CI-Validierung (validate-configs.yml) integrieren und bereinigen
-
-[x] Automatisierte System-Audits via oh-my-pi (omp) für den lokalen Obsidian-Vault einrichten
-
-[x] Wöchentlichen GitHub-Actions-Check für neue PaperMC- und Plugin-Versionen hinzufügen
-
-[ ] Monatlichen Systemd-Timer für automatische Unbound Root-Hints-Updates ergänzen
-
-Kontakt
-Dominik Flüchter – @dfluechter
-
-Projekt-Link: https://github.com/dfluechter/pi-server-config
-
-Danksagungen
-Best-README-Template – Strukturvorlage für diese Dokumentation
-
-Icoziv Icons – Tech-Stack-Icons
-
-Pi-hole & NLnet Labs Unbound
-
-Paperless-ngx & Docker
-
-PaperMC & GeyserMC
+- [Best-README-Template](https://github.com/othneildrew/Best-README-Template) – Strukturvorlage für diese Dokumentation
+- [Icoziv Icons](https://github.com/thuongtruong109/icoziv) – Tech-Stack-Icons
+- [Pi-hole](https://pi-hole.net/) & [NLnet Labs Unbound](https://nlnetlabs.nl/projects/unbound/about/)
+- [Paperless-ngx](https://docs.paperless-ngx.com/) & [Docker](https://www.docker.com/)
+- [PaperMC](https://papermc.io/) & [GeyserMC](https://geysermc.org/)
