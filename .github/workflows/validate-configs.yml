@@ -1,5 +1,3 @@
-cd ~/pi-server-config
-cat <<'EOF' > .github/workflows/validate-configs.yml
 name: Validate Configs
 
 on:
