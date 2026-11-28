@@ -1,5 +1,4 @@
 cd ~/pi-server-config
-mkdir -p .github/workflows
 cat <<'EOF' > .github/workflows/validate-configs.yml
 name: Validate Configs
 
@@ -117,4 +116,5 @@ assert isinstance(data, dict) and "services" in data, "Missing services in docke
         exit 1
       fi
 EOF
+head -n 5 .github/workflows/validate-configs.yml
 python3 -c 'import yaml; d = yaml.safe_load(open(".github/workflows/validate-configs.yml", encoding="utf-8")); assert "jobs" in d and "validate" in d["jobs"]'
