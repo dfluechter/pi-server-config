@@ -29,7 +29,6 @@ mkdir -p "$MINECRAFT_DIR"
 cd "$MINECRAFT_DIR"
 
 # 3. Neueste PaperMC Build herunterladen
-PAPER_VERSION="1.20.4"
 echo -e "\n${YELLOW}[3/7] Lade neueste PaperMC-Serverdatei herunter...${NC}"
 wget -O paper.jar "https://papermc.io/downloads/paper" || true
 

@@ -11,7 +11,6 @@ set -euo pipefail
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
-RED='\033[0;31m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
@@ -166,7 +165,7 @@ else
     log_skip "Keine Benutzer-Crontab vorhanden."
 fi
 
-if sudo crontab -l > "${CONFIG_DIR}/system/root_crontab.txt" 2>/dev/null; then
+if sudo crontab -l 2>/dev/null | sudo tee "${CONFIG_DIR}/system/root_crontab.txt" >/dev/null; then
     sudo chown "${CURRENT_USER}:${CURRENT_GROUP}" "${CONFIG_DIR}/system/root_crontab.txt"
     log_ok "Root-Crontab gesichert."
 else

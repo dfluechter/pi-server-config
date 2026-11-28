@@ -1,3 +1,5 @@
+#!/usr/bin/env bash
+
 # Farbiger Log-Tail
 flog() {
     tail -f "$1" | awk '
