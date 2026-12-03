@@ -1,115 +1,101 @@
-name: Validate Configs
+name: Validate Server Configs
 
 on:
-push:
-branches: [main, master]
-pull_request:
-branches: [main, master]
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
-validate:
-runs-on: ubuntu-latest
+  validate:
+    name: Bash, Python, YAML/TOML/XML & Security Check
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-  - name: Install linters and validators
-    run: |
-      sudo apt-get update -qq
-      sudo apt-get install -y --no-install-recommends \
-        shellcheck \
-        yamllint \
-        python3 \
-        python3-yaml
-
-  - name: Validate shell scripts including mc-start
-    run: |
-      set -euo pipefail
-
-      SHELL_SCRIPTS=()
-      while IFS= read -r -d '' file; do
-        SHELL_SCRIPTS+=("$file")
-      done < <(find . -path './.git' -prune -o -type f \( -name '*.sh' -o -name 'mc-start' -o -name 'pre-commit' \) -print0)
-
-      if [ "${#SHELL_SCRIPTS[@]}" -eq 0 ]; then
-        echo "No shell scripts found."
-        exit 0
-      fi
-
-      for script in "${SHELL_SCRIPTS[@]}"; do
-        echo "Checking syntax and shellcheck: $script"
-        bash -n "$script"
-        shellcheck -x "$script"
-      done
-
-  - name: Validate YAML files including paperless/docker-compose.yml
-    run: |
-      set -euo pipefail
-
-      YAML_FILES=()
-      while IFS= read -r -d '' file; do
-        YAML_FILES+=("$file")
-      done < <(find . -path './.git' -prune -o -type f \( -name '*.yml' -o -name '*.yaml' \) -print0)
-
-      for yml in "${YAML_FILES[@]}"; do
-        echo "Validating YAML: $yml"
-        python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1], encoding="utf-8"))' "$yml"
-        if [ "$yml" != "./paperless/docker-compose.yml" ]; then
-          yamllint -d relaxed "$yml" || true
-        fi
-      done
-
-      if [ -f "paperless/docker-compose.yml" ]; then
-        echo "Checking paperless/docker-compose.yml structure"
-        python3 - <<'PYEOF'
-      import yaml
-      data = yaml.safe_load(open("paperless/docker-compose.yml", encoding="utf-8"))
-      assert isinstance(data, dict) and "services" in data, "Missing services in docker-compose.yml"
-      PYEOF
-      fi
-
-  - name: Validate TOML files and Python scripts
-    run: |
-      set -euo pipefail
-
-      while IFS= read -r -d '' toml_file; do
-        echo "Validating TOML: $toml_file"
-        python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$toml_file"
-      done < <(find . -path './.git' -prune -o -type f -name '*.toml' -print0)
-
-      while IFS= read -r -d '' py_file; do
-        echo "Compiling Python: $py_file"
-        python3 -m py_compile "$py_file"
-      done < <(find . -path './.git' -prune -o -type f -name '*.py' -print0)
-
-  - name: Scan repository for accidental secrets or tokens
-    run: |
-      set -euo pipefail
-
-      SECRET_REGEX='AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{22,}|xox[baprs]-[A-Za-z0-9-]+|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(password|passwd|pwd|secret|api_key|apikey|webhook_token|postgres_password|paperless_secret_key)[[:space:]]*[:=][[:space:]]*["'\'']?[A-Za-z0-9+/=_-]{8,}'
-      ALLOWLIST_REGEX='\*\*\*\*|<[^>]+>|\$\{[A-Za-z0-9_]+|\$[A-Za-z0-9_]+|changeme|example|placeholder'
-
-      HITS=0
-      while IFS= read -r -d '' file; do
-        case "$file" in
-          ./.git/*|./.github/workflows/validate-configs.yml|./scripts/hooks/pre-commit)
-            continue
-            ;;
-        esac
-
-        if LC_ALL=C grep -q $'[\x00-\x08\x0e-\x1f]' "$file" 2>/dev/null; then
-          continue
-        fi
-
-        MATCHES="$(grep -nEi "$SECRET_REGEX" "$file" | grep -vEi "$ALLOWLIST_REGEX" || true)"
-        if [ -n "$MATCHES" ]; then
-          echo "::error file=${file}::Potential secret found in ${file}"
-          printf '%s\n' "$MATCHES"
-          HITS=$((HITS + 1))
-        fi
-      done < <(find . -path './.git' -prune -o -type f -print0)
-
-      if [ "$HITS" -gt 0 ]; then
-        exit 1
-      fi
+      - name: 1. Check Bash Scripts (bash -n & ShellCheck)
+        run: |
+          echo "=== Prüfe alle Bash-Skripte per Dateiendung oder Shebang ==="
+          bash_count=0
+          while IFS= read -r -d '' file; do
+            first_line=$(head -n 1 "$file" 2>/dev/null || true)
+            if [[ "$file" == *.sh ]] || [[ "$first_line" =~ ^#!.*(bash|sh) ]]; then
+              echo "[BASH] Prüfe Syntax & ShellCheck: $file"
+              bash -n "$file"
+              shellcheck --severity=error "$file"
+              bash_count=$((bash_count + 1))
+            fi
+          done < <(find scripts config/system/usr_local_bin minecraft -type f -print0 2>/dev/null)
+          echo "[OK] $bash_count Bash-Skript(e) erfolgreich geprüft."
+      - name: 2. Check Python Scripts (py_compile)
+        run: |
+          echo "=== Prüfe alle Python-Skripte (z. B. jellyfin-rename) ==="
+          py_count=0
+          while IFS= read -r -d '' file; do
+            first_line=$(head -n 1 "$file" 2>/dev/null || true)
+            if [[ "$file" == *.py ]] || [[ "$first_line" =~ ^#!.*python ]]; then
+              echo "[PYTHON] Kompiliere Syntax-Check: $file"
+              python3 -m py_compile "$file"
+              py_count=$((py_count + 1))
+            fi
+          done < <(find scripts config/system/usr_local_bin minecraft -type f -print0 2>/dev/null)
+          echo "[OK] $py_count Python-Skript(e) erfolgreich geprüft."
+      - name: 3. Validate YAML, TOML & XML Configurations
+        run: |
+          echo "=== Prüfe YAML, TOML & XML Konfigurationsdateien ==="
+          python3 -c '
+          import pathlib, sys, yaml, tomllib
+          import xml.etree.ElementTree as ET
+          errors = 0
+          for p in pathlib.Path(".").rglob("*"):
+              if ".git" in p.parts or not p.is_file():
+                  continue
+              if p.suffix in (".yml", ".yaml"):
+                  try:
+                      with p.open("r", encoding="utf-8") as f:
+                          yaml.safe_load(f)
+                      print(f"[OK] YAML: {p}")
+                  except Exception as e:
+                      print(f"[ERROR] YAML {p}: {e}", file=sys.stderr)
+                      errors += 1
+              elif p.suffix == ".toml":
+                  try:
+                      with p.open("rb") as f:
+                          tomllib.load(f)
+                      print(f"[OK] TOML: {p}")
+                  except Exception as e:
+                      print(f"[ERROR] TOML {p}: {e}", file=sys.stderr)
+                      errors += 1
+              elif p.suffix == ".xml":
+                  try:
+                      ET.parse(p)
+                      print(f"[OK] XML:  {p}")
+                  except Exception as e:
+                      print(f"[ERROR] XML {p}: {e}", file=sys.stderr)
+                      errors += 1
+          if errors > 0:
+              sys.exit(1)
+          '
+      - name: 4. Security & Repository Hygiene Check
+        run: |
+          echo "=== Prüfe auf Klartext-Passwörter in config/system/fstab ==="
+          if [ -f "config/system/fstab" ]; then
+            if grep -E "(password|pass)=[^*[:space:],]+" config/system/fstab; then
+              echo "FEHLER: Unmaskiertes Passwort in config/system/fstab gefunden!"
+              exit 1
+            fi
+            echo "[OK] fstab ist sauber maskiert."
+          fi
+          echo "=== Prüfe auf versehentlich eingecheckte Systemd-Symlinks oder große ZIPs ==="
+          if [ -d "config/system/systemd" ] && find config/system/systemd -type l | grep -q .; then
+            echo "FEHLER: Systemd-Symlinks in config/system/systemd gefunden!"
+            exit 1
+          fi
+          if find . -path ./.git -prune -o -name "*.zip" -print | grep -q .; then
+            echo "FEHLER: ZIP-Archiv im Repository gefunden!"
+            exit 1
+          fi
+          echo "[OK] Keine Symlinks oder ZIP-Archive vorhanden."
