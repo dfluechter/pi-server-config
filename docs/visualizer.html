@@ -1,0 +1,1455 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pi-server-config · Repository & Infrastruktur-Visualizer (raspi5.home)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- D3.js für interaktive Architektur- & Datenfluss-Visualisierung -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            pi: {
+              rose: '#e11d48',
+              emerald: '#10b981',
+              sky: '#38bdf8',
+              amber: '#f59e0b',
+              violet: '#8b5cf6',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #090d16;
+      color: #e2e8f0;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(225, 29, 72, 0.08), transparent 35%),
+        radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.08), transparent 35%),
+        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+    }
+
+    .glass-card {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+    .flow-line-animated {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.4s linear infinite;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-rose-500/30 selection:text-rose-200 overflow-x-hidden">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Header / Hero Bar -->
+  <header class="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Repo Identität -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-600 to-rose-800 flex items-center justify-center shadow-lg shadow-rose-950/60 border border-rose-400/30 shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="6" rx="1.5"></rect>
+            <rect x="3" y="14" width="18" height="6" rx="1.5"></rect>
+            <circle cx="7" cy="7" r="1" fill="currentColor"></circle>
+            <circle cx="7" cy="17" r="1" fill="currentColor"></circle>
+            <path d="M12 7h5M12 17h5"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <a href="https://github.com/dfluechter/pi-server-config" target="_blank" rel="noopener noreferrer" class="text-base sm:text-lg font-bold tracking-tight text-white hover:text-rose-300 transition font-mono">
+              dfluechter/pi-server-config
+            </a>
+            <span class="px-2 py-0.5 text-xs font-mono rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              raspi5.home · 192.168.2.128
+            </span>
+            <span class="px-2 py-0.5 text-xs font-mono rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              Roadmap 100%
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Konfigurations-, Automatisierungs- & Disaster-Recovery-Architektur · Raspberry Pi 5 (Debian 13 aarch64)
+          </p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800" aria-label="Ansichten">
+        <button data-tab="architecture" class="tab-btn active px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 bg-rose-600 text-white shadow">
+          <span>🌐</span>
+          <span>Architektur & Dienste</span>
+        </button>
+        <button data-tab="explorer" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80">
+          <span>📁</span>
+          <span>Repo-Explorer</span>
+        </button>
+        <button data-tab="pipeline" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80">
+          <span>🛡️</span>
+          <span>Sync, CI & Secret-Test</span>
+        </button>
+        <button data-tab="roadmap" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80">
+          <span>🚀</span>
+          <span>Roadmap & CLI</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Hardware & Kennzahlen Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Compute-Plattform</span>
+          <span class="text-rose-400 font-mono">BCM2712</span>
+        </div>
+        <div class="mt-1.5 text-sm sm:text-base font-semibold text-white">Raspberry Pi 5 Rev 1.0</div>
+        <div class="mt-1 text-xs text-slate-400 font-mono">Quad-Core Cortex-A76 · aarch64</div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Memory & Swap</span>
+          <span class="text-sky-400 font-mono">6.0 GiB Total</span>
+        </div>
+        <div class="mt-1.5 text-sm sm:text-base font-semibold text-white">4 GiB LPDDR4X + 2 GiB zram0</div>
+        <div class="mt-1 text-xs text-slate-400 font-mono">2500M PaperMC Heap · Java 25</div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Boot & Storage</span>
+          <span class="text-emerald-400 font-mono">nvme0n1</span>
+        </div>
+        <div class="mt-1.5 text-sm sm:text-base font-semibold text-white">X15 Lite 128 GB PCIe NVMe</div>
+        <div class="mt-1 text-xs text-slate-400 font-mono">Raspberry Pi OS Lite (Debian 13)</div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Netzwerk & Domain</span>
+          <span class="text-amber-400 font-mono">.home</span>
+        </div>
+        <div class="mt-1.5 text-sm sm:text-base font-semibold text-white">GbE eth0 · 192.168.2.128</div>
+        <div class="mt-1 text-xs text-slate-400 font-mono">Pi-hole v6 DHCP + Unbound Timer</div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: INTERAKTIVE SYSTEM- & NETZWERKARCHITEKTUR (D3)                 -->
+    <!-- ===================================================================== -->
+    <section id="view-architecture" class="tab-view space-y-4">
+      <div class="glass-card rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+              <span>Interaktive Server- & Repository-Topologie</span>
+              <span class="text-xs font-normal px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">Knoten anklicken für Details</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Verknüpfung zwischen produktiven Diensten auf <code class="text-sky-300 font-mono">raspi5.home</code> und den versionierten Dateien in <code class="text-rose-300 font-mono">pi-server-config</code>.
+            </p>
+          </div>
+
+          <!-- Flow Filter Buttons -->
+          <div class="flex flex-wrap gap-1.5" id="flow-filters">
+            <button data-flow="all" class="flow-btn active px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/40">
+              Alle Flüsse
+            </button>
+            <button data-flow="dns" class="flow-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500">
+              DNS & DHCP
+            </button>
+            <button data-flow="paperless" class="flow-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500">
+              Scan-to-Paperless
+            </button>
+            <button data-flow="minecraft" class="flow-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500">
+              Gaming & Media
+            </button>
+            <button data-flow="ops" class="flow-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500">
+              Sync, Audit & CI
+            </button>
+          </div>
+        </div>
+
+        <!-- Diagram + Detail Inspector Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <!-- D3 SVG Canvas -->
+          <div class="lg:col-span-8 bg-slate-950/90 rounded-xl border border-slate-800/90 relative overflow-hidden flex items-center justify-center min-h-[380px] sm:min-h-[480px]">
+            <svg id="arch-svg" class="w-full h-full select-none" viewBox="0 0 920 540" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="absolute bottom-2.5 left-3 flex flex-wrap items-center gap-3 text-[11px] text-slate-400 bg-slate-900/90 px-2.5 py-1 rounded-lg border border-slate-800">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span> Netzwerk/DNS</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Paperless/Samba</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Gaming/Media</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></span> Git/CI/Audit</span>
+            </div>
+          </div>
+
+          <!-- Node Inspector Panel -->
+          <div id="node-inspector" class="lg:col-span-4 bg-slate-900/90 rounded-xl border border-slate-800 p-4 flex flex-col justify-between">
+            <!-- Dynamically populated by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: INTERAKTIVER REPOSITORY-EXPLORER                               -->
+    <!-- ===================================================================== -->
+    <section id="view-explorer" class="tab-view hidden space-y-4">
+      <div class="glass-card rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-white">Repository-Struktur & Pfad-Mappings</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Durchsuche alle Dateien in <code class="text-rose-300 font-mono">~/pi-server-config</code> inklusive System-Quellpfad, Maskierung und Vorschau.
+            </p>
+          </div>
+
+          <!-- Search & Category Filter -->
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              id="repo-search"
+              type="text"
+              placeholder="Datei, Dienst oder Pfad suchen..."
+              class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 w-full sm:w-64"
+            />
+            <select
+              id="repo-tag-filter"
+              class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-sky-400"
+            >
+              <option value="all">Alle Bereiche</option>
+              <option value="dns">Netzwerk, Pi-hole & Unbound</option>
+              <option value="paperless">Paperless-ngx & Samba</option>
+              <option value="minecraft">Minecraft (PaperMC)</option>
+              <option value="system">System, Boot & Systemd</option>
+              <option value="automation">Sync, Restore, Hooks & CI</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- Left: File Tree List -->
+          <div class="lg:col-span-5 bg-slate-950/90 rounded-xl border border-slate-800 p-3 max-h-[540px] overflow-y-auto space-y-1" id="repo-tree-list">
+            <!-- Populated via JS -->
+          </div>
+
+          <!-- Right: File Details & Code/Config Preview -->
+          <div class="lg:col-span-7 bg-slate-950/90 rounded-xl border border-slate-800 p-4 flex flex-col justify-between min-h-[420px]" id="repo-file-detail">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: SYNC-, RESTORE-, CI- & SECRET-PIPELINE                         -->
+    <!-- ===================================================================== -->
+    <section id="view-pipeline" class="tab-view hidden space-y-5">
+      <div class="glass-card rounded-2xl p-4 sm:p-5">
+        <h2 class="text-base sm:text-lg font-bold text-white mb-1">End-to-End Konfigurations-, Security- & CI-Pipeline</h2>
+        <p class="text-xs sm:text-sm text-slate-400 mb-4">
+          Wie produktive Dateien auf <code class="text-sky-300 font-mono">raspi5.home</code> maskiert, lokal per Hook geprüft, über GitHub Actions validiert und im Notfall wiederhergestellt werden.
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 relative">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">1 · Live-System</span>
+              <span class="text-base">🖥️</span>
+            </div>
+            <h3 class="text-sm font-semibold text-white">raspi5.home</h3>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+              Produktive Konfigurationsquellen unter <code class="text-slate-300">/etc/*</code>, <code class="text-slate-300">/usr/local/bin/mc-start</code>, <code class="text-slate-300">~/paperless</code> und <code class="text-slate-300">~/minecraft-server</code>.
+            </p>
+            <div class="mt-2.5 pt-2 border-t border-slate-800/80 text-[11px] font-mono text-amber-300">
+              Secrets lokal (chmod 600): .env, /etc/default/*
+            </div>
+          </div>
+
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 relative">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">2 · Sync & Mask</span>
+              <span class="text-base">🔄</span>
+            </div>
+            <h3 class="text-sm font-semibold text-white font-mono">git-sync-configs.sh</h3>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+              8-stufiger Sync nach <code class="text-slate-300">~/pi-server-config</code>. Maskiert Keys/Tokens in Shell-Files (Python Regex) und Passwörter in <code class="text-slate-300">fstab</code> (<code class="text-slate-300">sed</code>).
+            </p>
+            <div class="mt-2.5 pt-2 border-t border-slate-800/80 text-[11px] font-mono text-emerald-300">
+              Ignoriert ~/paperless/.env & Symlinks
+            </div>
+          </div>
+
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 relative">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">3 · Pre-Commit</span>
+              <span class="text-base">🔒</span>
+            </div>
+            <h3 class="text-sm font-semibold text-white font-mono">hooks/pre-commit</h3>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+              Prüft alle gestagten Dateien (<code class="text-slate-300">ACM</code>) gegen AWS/GitHub/Private-Key- & Passwort-Muster. Blockiert Commits bei unmaskierten Treffern.
+            </p>
+            <div class="mt-2.5 pt-2 border-t border-slate-800/80 text-[11px] font-mono text-rose-300">
+              Erlaubt: **********, ${VAR}, &lt;TOKEN&gt;
+            </div>
+          </div>
+
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 relative">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30">4 · GitHub CI</span>
+              <span class="text-base">⚙️</span>
+            </div>
+            <h3 class="text-sm font-semibold text-white">GitHub Actions</h3>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+              <code class="text-slate-300">validate-configs.yml</code> (ShellCheck, YAML, TOML, Python, Secrets) & <code class="text-slate-300">check-upstream-updates.yml</code> (PaperMC, Plugins, Pi-hole).
+            </p>
+            <div class="mt-2.5 pt-2 border-t border-slate-800/80 text-[11px] font-mono text-violet-300">
+              Push/PR + Wöchentlicher Cron
+            </div>
+          </div>
+
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 relative">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">5 · Restore</span>
+              <span class="text-base">🚑</span>
+            </div>
+            <h3 class="text-sm font-semibold text-white font-mono">scripts/restore.sh</h3>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+              Idempotente Wiederherstellung inkl. <code class="text-slate-300">--dry-run</code>, Vorab-Sicherung in <code class="text-slate-300">$BACKUP_DIR</code>, <code class="text-slate-300">chmod 755</code> & Aktivierung von Diensten/Timern.
+            </p>
+            <div class="mt-2.5 pt-2 border-t border-slate-800/80 text-[11px] font-mono text-amber-300">
+              Stufe 2: Offline NVMe Block-Image
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interaktiver Pre-Commit Secret-Scanner Simulator -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <span>🧪 Live-Simulator: <code class="font-mono text-rose-300">scripts/hooks/pre-commit</code> Secret-Scanner</span>
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Teste direkt im Browser mit den originalen Regex-Regeln des Hooks, ob ein Konfigurationsschnipsel committet werden darf oder blockiert wird.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button id="preset-safe" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">
+              Beispiel: Sicher (Maskiert)
+            </button>
+            <button id="preset-leak" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25">
+              Beispiel: Secret-Leak
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div>
+            <label for="secret-test-input" class="block text-xs font-mono text-slate-400 mb-1.5">Gestagter Datei-Inhalt (Test-Eingabe):</label>
+            <textarea
+              id="secret-test-input"
+              rows="7"
+              class="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 font-mono text-xs text-slate-200 focus:outline-none focus:border-sky-400"
+            ></textarea>
+          </div>
+          <div class="flex flex-col justify-between bg-slate-950 rounded-xl border border-slate-800 p-4">
+            <div>
+              <div class="text-xs font-mono text-slate-400 mb-2">Hook-Auswertung (Exit-Status):</div>
+              <div id="secret-test-result" class="space-y-2"></div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-800/80 text-[11px] text-slate-400 font-mono">
+              Allowlist: <span class="text-slate-300">****</span>, <span class="text-slate-300">${VAR}</span>, <span class="text-slate-300">&lt;PLACEHOLDER&gt;</span>, <span class="text-slate-300">changeme</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: ROADMAP & QUICK-CLI CHEATSHEET                                 -->
+    <!-- ===================================================================== -->
+    <section id="view-roadmap" class="tab-view hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Roadmap Progress -->
+        <div class="lg:col-span-6 glass-card rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white">Projekt-Roadmap</h2>
+              <p class="text-xs text-slate-400">Vollständiger Ausbaustand von raspi5.home</p>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              9 / 9 erledigt (100%)
+            </span>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mb-4">
+            <div class="h-full bg-gradient-to-r from-emerald-500 to-sky-400 rounded-full" style="width: 100%"></div>
+          </div>
+
+          <ul class="space-y-2.5 text-xs sm:text-sm" id="roadmap-list">
+            <!-- Populated via JS -->
+          </ul>
+        </div>
+
+        <!-- Operational Quick Commands -->
+        <div class="lg:col-span-6 glass-card rounded-2xl p-4 sm:p-5">
+          <h2 class="text-base sm:text-lg font-bold text-white mb-1">Schnellbefehle auf <code class="font-mono text-sky-300">raspi5.home</code></h2>
+          <p class="text-xs text-slate-400 mb-4">Klicke auf Kopieren, um den Befehl direkt in die Zwischenablage zu übernehmen.</p>
+
+          <div class="space-y-3" id="cli-commands-list">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. DATENMODELL: ARCHITEKTUR-KNOTEN & VERBINDUNGEN
+    // =========================================================================
+    const ARCH_NODES = [
+      {
+        id: 'router',
+        label: 'Speedport Smart 3',
+        sub: '192.168.2.1 · Gateway',
+        x: 110, y: 95,
+        color: '#38bdf8',
+        flow: 'dns',
+        badge: 'Netzwerk-Basis',
+        ports: 'Gateway / WAN',
+        repoFiles: ['config/system/wired-connection-1.nmconnection', 'config/system/resolv.conf'],
+        description: 'Internet-Router im Heimnetzwerk (192.168.2.0/24). Der router-eigene DHCP-Server ist deaktiviert, sodass Pi-hole v6 autoritativ IPv4-Adressen und die lokale Suchdomain .home verteilt.',
+        commands: ['ip route show default', 'nmcli connection show "Wired connection 1"']
+      },
+      {
+        id: 'pihole',
+        label: 'Pi-hole v6 + DHCP',
+        sub: ':53 DNS · :67 DHCP · :8765',
+        x: 330, y: 95,
+        color: '#38bdf8',
+        flow: 'dns',
+        badge: 'DNS & DHCP Core',
+        ports: '53/tcp+udp, 67/udp, 80/tcp, 8765/tcp',
+        repoFiles: [
+          'config/pihole/pihole.toml',
+          'config/pihole/dnsmasq.conf',
+          'config/pihole/custom.list',
+          'config/system/usr_local_bin/pihole-games-toggle',
+          'config/system/usr_local_bin/pihole-games-webhook',
+          'config/system/systemd/pihole-games-webhook.service'
+        ],
+        description: 'Zentraler Werbeblocker, lokaler DNS-Server für *.home (u. a. paperless.home -> 192.168.2.128) und DHCP-Server. Enthält die Filtergruppe "Android-Spiele" samt CLI-Toggle und LAN-Webhook mit 30-Minuten-Auto-Off.',
+        commands: ['sudo pihole-games-toggle status', 'dig @192.168.2.128 paperless.home +short']
+      },
+      {
+        id: 'unbound',
+        label: 'Unbound DNSSEC',
+        sub: '127.0.0.1#5335 · Monthly Timer',
+        x: 560, y: 75,
+        color: '#38bdf8',
+        flow: 'dns',
+        badge: 'Rekursiver Resolver',
+        ports: '127.0.0.1:5335 (UDP/TCP)',
+        repoFiles: [
+          'config/unbound/unbound.conf.d/pi-hole.conf',
+          'config/unbound/unbound.conf.d/root-hints.conf',
+          'config/system/systemd/unbound-root-hints.service',
+          'config/system/systemd/unbound-root-hints.timer'
+        ],
+        description: 'Lokaler, validierender rekursiver DNS-Resolver ohne externe Upstream-DNS-Provider. Verifiziert DNSSEC-Signaturen gegen die Root-Nameserver, deren root.hints monatlich per Systemd-Timer aktualisiert werden.',
+        commands: ['systemctl list-timers unbound-root-hints.timer --no-pager', 'dig sigok.verteiltesysteme.net @127.0.0.1 -p 5335']
+      },
+      {
+        id: 'printer',
+        label: 'HP-Drucker (Scanner)',
+        sub: '192.168.2.101 · Scan-to-SMB',
+        x: 110, y: 270,
+        color: '#10b981',
+        flow: 'paperless',
+        badge: 'Peripherie',
+        ports: 'SMB Client -> 445/tcp',
+        repoFiles: ['config/samba/smb.conf'],
+        description: 'Netzwerk-Multifunktionsdrucker im Heimnetz. Sendet gescannte PDF-Dokumente direkt per SMB-Protokoll an \\\\192.168.2.128\\paperless-consume.',
+        commands: ['smbclient -L //raspi5.home -U raspi']
+      },
+      {
+        id: 'samba',
+        label: 'Samba & Storage',
+        sub: 'smb.conf · fstab',
+        x: 330, y: 270,
+        color: '#10b981',
+        flow: 'paperless',
+        badge: 'Dateifreigaben',
+        ports: '445/tcp (smbd), 137-138/udp (nmbd)',
+        repoFiles: ['config/samba/smb.conf', 'config/system/fstab'],
+        description: 'Stellt lokale Netzwerkfreigaben für Windows 11 und den HP-Scanner bereit – insbesondere [paperless-consume] (/home/raspi/paperless/consume). Passwörter in fstab werden beim Sync maskiert.',
+        commands: ['testparm -s', 'sudo systemctl status smbd nmbd']
+      },
+      {
+        id: 'paperless',
+        label: 'Paperless-ngx Stack',
+        sub: 'paperless.home:8010',
+        x: 560, y: 270,
+        color: '#10b981',
+        flow: 'paperless',
+        badge: 'Docker Compose',
+        ports: '8010/tcp -> 8000/tcp',
+        repoFiles: ['paperless/docker-compose.yml'],
+        description: 'Dokumentenmanagement-System inkl. PostgreSQL 18, Valkey/Redis, Gotenberg 8.25 und Apache Tika. Verarbeitet eingehende PDFs aus ~/paperless/consume vollautomatisch per OCR.',
+        commands: ['cd ~/paperless && docker compose ps', 'docker compose -f ~/paperless/docker-compose.yml logs -f webserver']
+      },
+      {
+        id: 'raspi',
+        label: 'raspi5.home (Host)',
+        sub: 'Pi 5 · NVMe · Debian 13',
+        x: 330, y: 445,
+        color: '#e11d48',
+        flow: 'ops',
+        badge: 'Core Host',
+        ports: '22/tcp (SSH)',
+        repoFiles: [
+          'config/system/config.txt',
+          'config/system/cmdline.txt',
+          'config/system/hostname',
+          'config/system/hosts',
+          'config/system/sshd_config',
+          'scripts/status.sh'
+        ],
+        description: 'Zentrale 24/7-Hardwareplattform (BCM2712, 4 GiB RAM + 2 GiB zram0, 128 GB PCIe NVMe). Einheitliche lokale Such- und Zieldomain .home ohne .local-Konflikte.',
+        commands: ['bash ~/pi-server-config/scripts/status.sh', 'hostnamectl']
+      },
+      {
+        id: 'minecraft',
+        label: 'PaperMC Cross-Play',
+        sub: ':25565 Java · :19132 Bedrock',
+        x: 110, y: 445,
+        color: '#f59e0b',
+        flow: 'minecraft',
+        badge: 'Java 25 + Aikar Flags',
+        ports: '25565/tcp, 19132/udp, 8080/tcp',
+        repoFiles: [
+          'config/system/usr_local_bin/mc-start',
+          'minecraft/server.properties',
+          'minecraft/update-paper.sh',
+          'minecraft/config/paper-global.yml',
+          'minecraft/config/paper-world-defaults.yml',
+          'minecraft/plugins/Geyser-Spigot/config.yml',
+          'minecraft/plugins/squaremap/config.yml',
+          'minecraft/plugins/Chunky/config.yml'
+        ],
+        description: 'PaperMC 26.3 Server auf Java 25 (2500M Heap, Aikar\'s Flags, gestartet über /usr/local/bin/mc-start). Unterstützt Java-Clients (PC), Bedrock-Konsolen/Smartphones (via GeyserMC + Floodgate) und Live-Webkarte (Squaremap :8080).',
+        commands: ['mc-start', 'bash ~/minecraft-server/update-paper.sh']
+      },
+      {
+        id: 'jellyfin',
+        label: 'Jellyfin Media',
+        sub: 'Systemd-Overrides',
+        x: 560, y: 445,
+        color: '#f59e0b',
+        flow: 'minecraft',
+        badge: 'Media Streaming',
+        ports: '8096/tcp',
+        repoFiles: ['config/system/systemd/jellyfin.service.d/jellyfin.service.conf'],
+        description: 'Lokaler Medienserver mit angepassten Systemd-Overrides für Umgebungs- und Ressourcensteuerung auf dem Raspberry Pi 5.',
+        commands: ['sudo systemctl status jellyfin']
+      },
+      {
+        id: 'gitrepo',
+        label: 'pi-server-config Repo',
+        sub: 'Sync · Hooks · CI · Pages',
+        x: 790, y: 185,
+        color: '#e11d48',
+        flow: 'ops',
+        badge: 'GitHub & CI/CD',
+        ports: 'SSH Git Push / GitHub Pages',
+        repoFiles: [
+          'README.md',
+          'docs/visualizer.html',
+          'docs/assets/hero-banner.png',
+          'git-sync-configs.sh',
+          'scripts/restore.sh',
+          'scripts/hooks/pre-commit',
+          '.github/workflows/validate-configs.yml',
+          '.github/workflows/check-upstream-updates.yml'
+        ],
+        description: 'Versioniertes Konfigurations- & Disaster-Recovery-Repository mit README.md (inkl. hero-banner.png und interaktivem Visualizer unter docs/visualizer.html), automatischer Secret-Maskierung beim Sync, lokalem Pre-Commit-Blocker und zweistufiger GitHub Actions Validierung.',
+        commands: ['cd ~/pi-server-config && bash git-sync-configs.sh', 'bash ~/pi-server-config/scripts/restore.sh --dry-run']
+      },
+      {
+        id: 'omp',
+        label: 'oh-my-pi (omp) Audit',
+        sub: '~/pi-workspace -> Obsidian',
+        x: 790, y: 380,
+        color: '#8b5cf6',
+        flow: 'ops',
+        badge: 'Read-Only Doku',
+        ports: 'Lokal (~/pi-workspace)',
+        repoFiles: ['README.md'],
+        description: 'Getrennte Dokumentations-Umgebung mit dem Audit-Skill server-doc-auditor. Erfasst Dienste strikt lesend (read-only), maskiert sensible Werte und pflegt strukturierte Notizen im lokalen Obsidian-Vault.',
+        commands: ['ls -la ~/pi-workspace']
+      }
+    ];
+
+    const ARCH_LINKS = [
+      { source: 'router', target: 'pihole', label: 'DHCP/DNS', flow: 'dns', color: '#38bdf8' },
+      { source: 'pihole', target: 'unbound', label: '#5335 DNSSEC', flow: 'dns', color: '#38bdf8' },
+      { source: 'pihole', target: 'paperless', label: 'paperless.home', flow: 'dns', color: '#38bdf8' },
+      { source: 'printer', target: 'samba', label: 'Scan-to-SMB', flow: 'paperless', color: '#10b981' },
+      { source: 'samba', target: 'paperless', label: '/consume OCR', flow: 'paperless', color: '#10b981' },
+      { source: 'raspi', target: 'minecraft', label: '/usr/local/bin/mc-start', flow: 'minecraft', color: '#f59e0b' },
+      { source: 'raspi', target: 'jellyfin', label: 'Systemd Override', flow: 'minecraft', color: '#f59e0b' },
+      { source: 'raspi', target: 'gitrepo', label: 'git-sync + Mask', flow: 'ops', color: '#e11d48' },
+      { source: 'unbound', target: 'gitrepo', label: 'root-hints.timer', flow: 'ops', color: '#e11d48' },
+      { source: 'paperless', target: 'gitrepo', label: 'compose.yml', flow: 'ops', color: '#e11d48' },
+      { source: 'pihole', target: 'gitrepo', label: 'pihole.toml', flow: 'ops', color: '#e11d48' },
+      { source: 'raspi', target: 'omp', label: 'Read-Only Audit', flow: 'ops', color: '#8b5cf6' }
+    ];
+
+    // =========================================================================
+    // 2. DATENMODELL: REPOSITORY DATEIEN & PREVIEW
+    // =========================================================================
+    const REPO_FILES = [
+      {
+        path: 'README.md',
+        tag: 'automation',
+        badge: 'Haupt-Doku',
+        badgeColor: 'violet',
+        sourcePath: '~/pi-server-config/README.md (inkl. hero-banner.png & Visualizer-Link)',
+        security: 'Bereinigt von .local-Altlasten, verlinkt auf docs/visualizer.html.',
+        summary: 'Zentrale Projektdokumentation mit Hero-Banner (docs/assets/hero-banner.png), Direktlink zum interaktiven Architektur-Visualizer, Hardware-Matrix, Disaster-Recovery-Konzept und 100 % abgeschlossener Roadmap.',
+        preview: `<a href="https://github.com/dfluechter/pi-server-config">
+  <img src="docs/assets/hero-banner.png" alt="pi-server-config Hero Banner" width="100%">
+</a>
+# pi-server-config (raspi5.home · 192.168.2.128)
+- Interaktive Architektur-Visualisierung: https://dfluechter.github.io/pi-server-config/visualizer.html
+- Domain: .home (raspi5.home, paperless.home:8010)`
+      },
+      {
+        path: 'docs/visualizer.html',
+        tag: 'automation',
+        badge: 'Web-Visualizer',
+        badgeColor: 'sky',
+        sourcePath: '~/pi-server-config/docs/visualizer.html (GitHub Pages)',
+        security: 'Pre-Commit- und CI-kompatibel (keine Klartext-Test-Secrets im Quellcode).',
+        summary: 'Eigenständige Single-File-Webanwendung (D3.js + Tailwind CSS), die über GitHub Pages direkt aus der README.md heraus geöffnet werden kann.',
+        preview: `<!-- Aufruf über GitHub Pages aus der README.md: -->
+<!-- https://dfluechter.github.io/pi-server-config/visualizer.html -->
+<!-- Lokal im Browser: file:///home/raspi/pi-server-config/docs/visualizer.html -->`
+      },
+      {
+        path: 'git-sync-configs.sh',
+        tag: 'automation',
+        badge: 'Core Sync',
+        badgeColor: 'emerald',
+        sourcePath: 'Produktive Pfade (/etc, ~/, /usr/local/bin)',
+        security: 'Maskiert API-Keys/Tokens (Python Regex) & Passwörter in fstab (sed); schließt .env aus.',
+        summary: 'Hauptskript zur automatisierten Übernahme aller System-, Netzwerk-, Pi-hole-, Unbound-, Docker- und Minecraft-Konfigurationen ins Repository (ohne ~/minecraft-server/mc-start).',
+        preview: `#!/usr/bin/env bash
+set -euo pipefail
+# Synchronisiert System-, Netzwerk-, Pi-hole-, Unbound-, Docker- & Minecraft-Configs (Host: raspi5)
+# 1. Shell & Benutzer-Konfiguration (inkl. Python-Maskierung von KEY|TOKEN|SECRET|PASSWORD)
+# 2. Boot, System & SSH (/boot/firmware/config.txt, hosts, sshd_config)
+# 3. Mounts, Samba & Systemd (/etc/fstab maskiert, smb.conf, echte Systemd-Units & Timer)
+# 4. Eigene Skripte (/usr/local/bin/* inkl. mc-start, pihole-games-*)
+# 5. Netzwerk, Pi-hole v6 & Unbound (pihole.toml, dnsmasq.conf, custom.list, unbound)
+# 6. Paperless-ngx / Docker Compose (~/paperless/docker-compose.yml ohne .env)
+# 7. Minecraft Server (~/minecraft-server/*)
+# 8. Benutzer- & Root-Crontabs`
+      },
+      {
+        path: 'scripts/restore.sh',
+        tag: 'automation',
+        badge: 'Disaster Recovery',
+        badgeColor: 'amber',
+        sourcePath: 'Ziel: Systemweite Wiederherstellung auf raspi5',
+        security: 'Idempotent, legt vorherige Dateien in $BACKUP_DIR ab, unterstützt --dry-run & --with-network.',
+        summary: 'Stellt sämtliche Konfigurationen, Systemd-Units & Timer (inkl. unbound-root-hints.timer), ausführbare Skripte (chmod 755), Paperless-Compose und Minecraft-Configs wieder her.',
+        preview: `# Aufruf-Beispiele für Disaster Recovery:
+bash ~/pi-server-config/scripts/restore.sh --dry-run
+bash ~/pi-server-config/scripts/restore.sh --with-network
+
+# Aktiviert automatisch zugehörige Units & Timer:
+# pihole-games-webhook.service | unbound-root-hints.timer`
+      },
+      {
+        path: 'config/system/systemd/unbound-root-hints.timer',
+        tag: 'dns',
+        badge: 'Monthly Timer',
+        badgeColor: 'sky',
+        sourcePath: '/etc/systemd/system/unbound-root-hints.timer',
+        security: 'Persistent=true & RandomizedDelaySec=1h für schonende monatliche Aktualisierung.',
+        summary: 'Systemd-Timer zur automatischen monatlichen Aktualisierung der DNS-Root-Hints für Unbound.',
+        preview: `[Unit]
+Description=Monthly Unbound DNS Root Hints Update Timer
+
+[Timer]
+OnCalendar=monthly
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target`
+      },
+      {
+        path: 'config/system/systemd/unbound-root-hints.service',
+        tag: 'dns',
+        badge: 'Oneshot Unit',
+        badgeColor: 'sky',
+        sourcePath: '/etc/systemd/system/unbound-root-hints.service',
+        security: 'Validiert Download-Inhalt (A.ROOT-SERVERS.NET) & prüft Konfiguration mit unbound-checkconf vor Reload.',
+        summary: 'Lädt die aktuellen DNS-Root-Hints von InterNIC atomar nach /var/lib/unbound/root.hints und lädt Unbound sicher neu.',
+        preview: `[Unit]
+Description=Update Unbound DNS Root Hints
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/curl -fsSL https://www.internic.net/domain/named.root -o /var/lib/unbound/root.hints.tmp
+ExecStart=/bin/sh -c 'grep -q "A.ROOT-SERVERS.NET" /var/lib/unbound/root.hints.tmp'
+ExecStart=/usr/bin/install -o unbound -g unbound -m 0644 /var/lib/unbound/root.hints.tmp /var/lib/unbound/root.hints
+ExecStart=/bin/rm -f /var/lib/unbound/root.hints.tmp
+ExecStartPost=/usr/sbin/unbound-checkconf
+ExecStartPost=/usr/bin/systemctl try-reload-or-restart unbound.service`
+      },
+      {
+        path: 'config/unbound/unbound.conf.d/*',
+        tag: 'dns',
+        badge: 'DNSSEC',
+        badgeColor: 'sky',
+        sourcePath: '/etc/unbound/unbound.conf.d/pi-hole.conf & root-hints.conf',
+        security: 'Lauscht ausschließlich auf Loopback 127.0.0.1#5335.',
+        summary: 'Konfiguration des rekursiven DNS-Resolvers Unbound mit DNSSEC-Validierung und Verweis auf /var/lib/unbound/root.hints.',
+        preview: `# /etc/unbound/unbound.conf.d/root-hints.conf
+server:
+    root-hints: "/var/lib/unbound/root.hints"`
+      },
+      {
+        path: 'scripts/hooks/pre-commit',
+        tag: 'automation',
+        badge: 'Security Hook',
+        badgeColor: 'rose',
+        sourcePath: 'Installiert nach .git/hooks/pre-commit',
+        security: 'Blockiert Commits mit unmaskierten Passwörtern, Tokens, API-Keys oder Private Keys.',
+        summary: 'Lokaler Git-Hook, der alle neu hinzugefügten und geänderten gestagten Dateien (ACM) vor jedem Commit auf versehentliche Secrets prüft.',
+        preview: `SECRET_REGEX='AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{36,}|github_pat_[A-Za-z0-9_]{22,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----|(password|passwd|pwd|secret|api_key|apikey|webhook_token|postgres_password|paperless_secret_key)[[:space:]]*[:=][[:space:]]*["'\'']?[^"'\''[:space:]#]{8,}["'\'']?'
+ALLOWLIST_REGEX='\\*{4,}|<[^>]+>|\\$\\{[A-Za-z0-9_]+|\\$[A-Za-z0-9_]+|changeme|example|placeholder'`
+      },
+      {
+        path: '.github/workflows/validate-configs.yml',
+        tag: 'automation',
+        badge: 'CI Pipeline',
+        badgeColor: 'violet',
+        sourcePath: 'GitHub Actions Workflow',
+        security: 'Zweite Verteidigungslinie für Secret-Scans & Syntax-Validierung.',
+        summary: 'Validiert bei Push/PR alle Shell-Skripte (ShellCheck), YAML-Dateien (inkl. paperless/docker-compose.yml), TOML-Dateien (pihole.toml), Python-Skripte und Secrets.',
+        preview: `name: Validate Server Configurations
+on: [push, pull_request]
+# Checks:
+# - shellcheck & bash -n (inkl. mc-start, restore.sh, git-sync-configs.sh)
+# - yaml.safe_load (paperless/docker-compose.yml, minecraft/*.yml)
+# - tomllib.load (config/pihole/pihole.toml)
+# - Secret-Pattern-Scan über das gesamte Repository`
+      },
+      {
+        path: 'paperless/docker-compose.yml',
+        tag: 'paperless',
+        badge: 'Docker Stack',
+        badgeColor: 'emerald',
+        sourcePath: '/home/raspi/paperless/docker-compose.yml',
+        security: 'Nutzt ${POSTGRES_PASSWORD} und env_file: .env – die echte .env bleibt lokal (chmod 600).',
+        summary: 'Definiert den kompletten Paperless-ngx Stack auf Port 8010 mit PostgreSQL 18, Valkey/Redis, Gotenberg 8.25 und Apache Tika.',
+        preview: `services:
+  db:
+    image: docker.io/library/postgres:18
+    restart: unless-stopped
+  webserver:
+    image: ghcr.io/paperless-ngx/paperless-ngx:latest
+    ports:
+      - "0.0.0.0:8010:8000"
+    volumes:
+      - ./data:/usr/src/paperless/data
+      - ./media:/usr/src/paperless/media
+      - ./export:/usr/src/paperless/export
+      - ./consume:/usr/src/paperless/consume
+    env_file: .env`
+      },
+      {
+        path: 'config/samba/smb.conf',
+        tag: 'paperless',
+        badge: 'Samba Share',
+        badgeColor: 'emerald',
+        sourcePath: '/etc/samba/smb.conf',
+        security: 'Benutzer-Authentifizierung über lokale Samba tdbsam (keine Klartextpasswörter).',
+        summary: 'Samba-Konfiguration inklusive der Freigabe [paperless-consume] für Windows-Clients und den HP-Drucker Scan-to-SMB (192.168.2.101).',
+        preview: `[paperless-consume]
+   comment = Paperless-ngx Document Consume Share
+   path = /home/raspi/paperless/consume
+   browseable = yes
+   read only = no
+   valid users = raspi
+   create mask = 0664
+   directory mask = 0775`
+      },
+      {
+        path: 'config/pihole/pihole.toml',
+        tag: 'dns',
+        badge: 'Pi-hole v6',
+        badgeColor: 'sky',
+        sourcePath: '/etc/pihole/pihole.toml',
+        security: 'Web-Passwort-Hash wird nicht als Klartext-Secret exponiert.',
+        summary: 'Zentrale Pi-hole v6 Konfiguration: steuert DNS-Upstream (Unbound 127.0.0.1#5335), autoritativen DHCP-Server, die .home-Domain und lokale DNS-Hosts (paperless.home).',
+        preview: `[dns]
+  upstreams = [ "127.0.0.1#5335" ]
+  hosts = [ "192.168.2.128 paperless.home" ]
+  [dns.domain]
+    name = "home"
+    local = true
+
+[dhcp]
+  active = true
+  router = "192.168.2.1"`
+      },
+      {
+        path: 'config/system/usr_local_bin/mc-start',
+        tag: 'minecraft',
+        badge: 'Startskript',
+        badgeColor: 'amber',
+        sourcePath: '/usr/local/bin/mc-start (einziger kanonischer Pfad)',
+        security: 'Ausführbares System-Skript (chmod 755).',
+        summary: 'Startet PaperMC 26.3 über den Symlink paper.jar mit OpenJDK 25 (--enable-native-access=ALL-UNNAMED), 2500M Heap und Aikar\'s G1GC-Flags.',
+        preview: `#!/usr/bin/env bash
+set -euo pipefail
+SERVER_DIR="\${HOME}/minecraft-server"
+JAR_FILE="paper.jar"
+MEMORY="2500M"
+
+exec java \\
+    --enable-native-access=ALL-UNNAMED \\
+    -Xms"\${MEMORY}" -Xmx"\${MEMORY}" \\
+    -XX:+UseG1GC -XX:+ParallelRefProcEnabled \\
+    -XX:MaxGCPauseMillis=200 -XX:+AlwaysPreTouch \\
+    -jar "$JAR_FILE" --nogui`
+      },
+      {
+        path: 'minecraft/update-paper.sh',
+        tag: 'minecraft',
+        badge: 'Fill v3 API',
+        badgeColor: 'amber',
+        sourcePath: '/home/raspi/minecraft-server/update-paper.sh',
+        security: 'SHA256-Prüfsummenvalidierung vor Aktivierung.',
+        summary: 'Automatisiertes Update-Skript gegen die PaperMC Fill v3 API mit User-Agent-Header, Versionssortierung (sort -V), SHA256-Verifikation und atomarem paper.jar-Symlink.',
+        preview: `#!/usr/bin/env bash
+# Nutzt PaperMC Fill v3 API + User-Agent
+# Prüft SHA256-Hash des Downloads
+# Aktualisiert Symlink: ~/minecraft-server/paper.jar -> paper-26.3-248.jar`
+      },
+      {
+        path: 'config/system/fstab',
+        tag: 'system',
+        badge: 'Mounts (Maskiert)',
+        badgeColor: 'rose',
+        sourcePath: '/etc/fstab',
+        security: 'Passwörter werden durch git-sync-configs.sh automatisch auf ********** maskiert.',
+        summary: 'Persistente Dateisystem- und Netzwerk-Mounts für den Raspberry Pi 5.',
+        preview: `# Beispiel einer automatisch maskierten CIFS-Zeile in config/system/fstab:
+//nas.home/media /mnt/media cifs username=raspi,password=**********,uid=1000,gid=1000 0 0`
+      }
+    ];
+
+    // =========================================================================
+    // 3. DATENMODELL: ROADMAP & CLI BEFEHLE
+    // =========================================================================
+    const ROADMAP_ITEMS = [
+      { done: true, text: 'Pi-hole v6 mit Unbound (DNSSEC auf Port 5335) & autoritativem DHCP einrichten' },
+      { done: true, text: 'Client-spezifische Filtergruppen (Default & Android-Spiele) inkl. 1-Klick-Webhook implementieren' },
+      { done: true, text: 'PaperMC Minecraft-Server (Java 25) mit GeyserMC, Floodgate, Squaremap, Chunky & /usr/local/bin/mc-start konfigurieren' },
+      { done: true, text: 'Lokale Netzwerk-Domain auf .home (raspi5.home) vereinheitlichen und .local-Konflikte beseitigen' },
+      { done: true, text: 'Docker Engine & Paperless-ngx (paperless.home:8010) inkl. Samba-Freigabe (paperless-consume) & Scan-to-SMB einrichten' },
+      { done: true, text: 'Konfigurations-Sync (git-sync-configs.sh), restore.sh, Pre-Commit-Hook & CI-Validierung integrieren' },
+      { done: true, text: 'Automatisierte Read-Only System-Audits via oh-my-pi (omp) für den lokalen Obsidian-Vault einrichten' },
+      { done: true, text: 'Wöchentlichen GitHub-Actions-Check für neue PaperMC- und Plugin-Versionen hinzufügen' },
+      { done: true, text: 'Monatlichen Systemd-Timer (unbound-root-hints.timer) für automatische Unbound Root-Hints-Updates eingerichtet' }
+    ];
+
+    const CLI_COMMANDS = [
+      {
+        title: 'System-Configs synchronisieren & Git-Status prüfen',
+        cmd: 'cd ~/pi-server-config && bash git-sync-configs.sh && git status -s'
+      },
+      {
+        title: 'Unbound Root-Hints Timer & Service-Status prüfen',
+        cmd: 'systemctl list-timers unbound-root-hints.timer --no-pager && sudo systemctl status unbound-root-hints.service --no-pager'
+      },
+      {
+        title: 'Disaster-Recovery Testlauf (Dry-Run ohne Änderungen)',
+        cmd: 'bash ~/pi-server-config/scripts/restore.sh --dry-run'
+      },
+      {
+        title: 'Lokal alle Skripte, YAML-Files & Secret-Hook prüfen',
+        cmd: 'cd ~/pi-server-config && bash scripts/hooks/pre-commit && bash -n git-sync-configs.sh scripts/*.sh'
+      },
+      {
+        title: 'Minecraft PaperMC Server starten (/usr/local/bin/mc-start)',
+        cmd: 'mc-start'
+      },
+      {
+        title: 'Paperless-ngx Container-Status prüfen',
+        cmd: 'cd ~/paperless && docker compose ps'
+      }
+    ];
+
+    // =========================================================================
+    // 4. HILFSFUNKTIONEN (TOAST & CLIPBOARD)
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 border-sky-500/50 text-sky-200',
+        success: 'bg-slate-900 border-emerald-500/50 text-emerald-200',
+        warn: 'bg-slate-900 border-amber-500/50 text-amber-200'
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    function copyTextToClipboard(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('In Zwischenablage kopiert!', 'success');
+      } catch (err) {
+        showToast('Kopieren fehlgeschlagen.', 'warn');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // =========================================================================
+    // 5. TAB-NAVIGATION
+    // =========================================================================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('active', 'bg-rose-600', 'text-white', 'shadow');
+          b.classList.add('text-slate-300', 'hover:text-white', 'hover:bg-slate-800/80');
+        });
+        btn.classList.add('active', 'bg-rose-600', 'text-white', 'shadow');
+        btn.classList.remove('text-slate-300', 'hover:text-white', 'hover:bg-slate-800/80');
+
+        document.querySelectorAll('.tab-view').forEach(view => view.classList.add('hidden'));
+        document.getElementById(`view-${target}`).classList.remove('hidden');
+      });
+    });
+
+    // =========================================================================
+    // 6. D3 ARCHITEKTUR-DIAGRAMM RENDERER
+    // =========================================================================
+    let selectedNodeId = 'gitrepo';
+    let activeFlowFilter = 'all';
+
+    function renderArchitectureGraph() {
+      const svg = d3.select('#arch-svg');
+      svg.selectAll('*').remove();
+
+      const defs = svg.append('defs');
+      const glow = defs.append('filter').attr('id', 'node-glow').attr('x', '-30%').attr('y', '-30%').attr('width', '160%').attr('height', '160%');
+      glow.append('feGaussianBlur').attr('stdDeviation', '4').attr('result', 'coloredBlur');
+      const feMerge = glow.append('feMerge');
+      feMerge.append('feMergeNode').attr('in', 'coloredBlur');
+      feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+
+      const nodeMap = new Map(ARCH_NODES.map(n => [n.id, n]));
+
+      const linkGroup = svg.append('g').attr('class', 'links');
+      ARCH_LINKS.forEach(link => {
+        const src = nodeMap.get(link.source);
+        const tgt = nodeMap.get(link.target);
+        if (!src || !tgt) return;
+
+        const isDimmed = activeFlowFilter !== 'all' && link.flow !== activeFlowFilter;
+        const opacity = isDimmed ? 0.14 : 0.85;
+
+        linkGroup.append('line')
+          .attr('x1', src.x)
+          .attr('y1', src.y)
+          .attr('x2', tgt.x)
+          .attr('y2', tgt.y)
+          .attr('stroke', link.color)
+          .attr('stroke-width', isDimmed ? 1.5 : 2.2)
+          .attr('stroke-opacity', opacity * 0.45);
+
+        if (!isDimmed) {
+          linkGroup.append('line')
+            .attr('x1', src.x)
+            .attr('y1', src.y)
+            .attr('x2', tgt.x)
+            .attr('y2', tgt.y)
+            .attr('stroke', link.color)
+            .attr('stroke-width', 2)
+            .attr('stroke-opacity', 0.9)
+            .attr('class', 'flow-line-animated');
+        }
+
+        const midX = (src.x + tgt.x) / 2;
+        const midY = (src.y + tgt.y) / 2;
+        const labelG = linkGroup.append('g')
+          .attr('transform', `translate(${midX}, ${midY})`)
+          .attr('opacity', isDimmed ? 0.2 : 1);
+
+        const textWidth = link.label.length * 6.0 + 12;
+        labelG.append('rect')
+          .attr('x', -textWidth / 2)
+          .attr('y', -9)
+          .attr('width', textWidth)
+          .attr('height', 18)
+          .attr('rx', 5)
+          .attr('fill', '#0f172a')
+          .attr('stroke', link.color)
+          .attr('stroke-opacity', 0.45)
+          .attr('stroke-width', 1);
+
+        labelG.append('text')
+          .attr('text-anchor', 'middle')
+          .attr('dy', '3.5')
+          .attr('fill', '#cbd5e1')
+          .attr('font-family', 'JetBrains Mono, monospace')
+          .attr('font-size', '9.5px')
+          .text(link.label);
+      });
+
+      const nodeGroup = svg.append('g').attr('class', 'nodes');
+      ARCH_NODES.forEach(node => {
+        const isSelected = node.id === selectedNodeId;
+        const isDimmed = activeFlowFilter !== 'all' && node.flow !== activeFlowFilter && node.id !== 'raspi';
+
+        const g = nodeGroup.append('g')
+          .attr('transform', `translate(${node.x}, ${node.y})`)
+          .attr('cursor', 'pointer')
+          .attr('opacity', isDimmed ? 0.28 : 1)
+          .on('click', () => {
+            selectedNodeId = node.id;
+            renderArchitectureGraph();
+            renderNodeInspector(node);
+          });
+
+        const boxW = 172;
+        const boxH = 62;
+
+        if (isSelected) {
+          g.append('rect')
+            .attr('x', -boxW / 2 - 4)
+            .attr('y', -boxH / 2 - 4)
+            .attr('width', boxW + 8)
+            .attr('height', boxH + 8)
+            .attr('rx', 15)
+            .attr('fill', 'none')
+            .attr('stroke', node.color)
+            .attr('stroke-width', 2)
+            .attr('filter', 'url(#node-glow)');
+        }
+
+        g.append('rect')
+          .attr('x', -boxW / 2)
+          .attr('y', -boxH / 2)
+          .attr('width', boxW)
+          .attr('height', boxH)
+          .attr('rx', 12)
+          .attr('fill', isSelected ? '#1e293b' : '#0f172a')
+          .attr('stroke', node.color)
+          .attr('stroke-width', isSelected ? 2 : 1.3);
+
+        g.append('circle')
+          .attr('cx', -boxW / 2 + 14)
+          .attr('cy', -11)
+          .attr('r', 4.5)
+          .attr('fill', node.color);
+
+        g.append('text')
+          .attr('x', -boxW / 2 + 25)
+          .attr('y', -7)
+          .attr('fill', '#f8fafc')
+          .attr('font-family', 'Inter, sans-serif')
+          .attr('font-weight', '600')
+          .attr('font-size', '12px')
+          .text(node.label);
+
+        g.append('text')
+          .attr('x', -boxW / 2 + 12)
+          .attr('y', 13)
+          .attr('fill', '#94a3b8')
+          .attr('font-family', 'JetBrains Mono, monospace')
+          .attr('font-size', '9.5px')
+          .text(node.sub);
+      });
+    }
+
+    function renderNodeInspector(node) {
+      const container = document.getElementById('node-inspector');
+      const filesHtml = node.repoFiles.map(f => `
+        <li class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-rose-300 flex items-center justify-between gap-2">
+          <span class="truncate">${f}</span>
+          <span class="text-[10px] text-slate-500 shrink-0">git</span>
+        </li>
+      `).join('');
+
+      const cmdsHtml = node.commands.map(cmd => `
+        <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5">
+          <code class="text-[11px] font-mono text-sky-300 truncate">${cmd}</code>
+          <button onclick="copyTextToClipboard('${cmd.replace(/'/g, "\\'")}')" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0">
+            Copy
+          </button>
+        </div>
+      `).join('');
+
+      container.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="inline-block px-2 py-0.5 text-[11px] font-mono rounded-md bg-slate-800 text-slate-300 border border-slate-700 mb-1">
+                ${node.badge}
+              </span>
+              <h3 class="text-base font-bold text-white">${node.label}</h3>
+              <p class="text-xs font-mono text-slate-400 mt-0.5">Ports / Interface: <span class="text-slate-200">${node.ports}</span></p>
+            </div>
+            <span class="w-3.5 h-3.5 rounded-full mt-1 shrink-0" style="background:${node.color}"></span>
+          </div>
+
+          <p class="text-xs text-slate-300 leading-relaxed bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
+            ${node.description}
+          </p>
+
+          <div>
+            <div class="text-xs font-semibold text-slate-300 mb-1.5">Versionierte Dateien im Repo:</div>
+            <ul class="space-y-1 max-h-36 overflow-y-auto pr-1">
+              ${filesHtml}
+            </ul>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-800">
+          <div class="text-xs font-semibold text-slate-300 mb-1.5">Schnellprüfung auf raspi5:</div>
+          <div class="space-y-1.5">
+            ${cmdsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    document.querySelectorAll('.flow-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFlowFilter = btn.dataset.flow;
+        document.querySelectorAll('.flow-btn').forEach(b => {
+          b.classList.remove('active', 'bg-sky-500/20', 'text-sky-300', 'border-sky-500/40');
+          b.classList.add('bg-slate-800/80', 'text-slate-300', 'border-slate-700');
+        });
+        btn.classList.add('active', 'bg-sky-500/20', 'text-sky-300', 'border-sky-500/40');
+        btn.classList.remove('bg-slate-800/80', 'text-slate-300', 'border-slate-700');
+        renderArchitectureGraph();
+      });
+    });
+
+    // =========================================================================
+    // 7. REPOSITORY-EXPLORER RENDERER
+    // =========================================================================
+    let selectedRepoFile = REPO_FILES[0];
+
+    function renderRepoExplorer() {
+      const searchVal = document.getElementById('repo-search').value.toLowerCase().trim();
+      const tagVal = document.getElementById('repo-tag-filter').value;
+
+      const filtered = REPO_FILES.filter(item => {
+        const matchesTag = tagVal === 'all' || item.tag === tagVal;
+        const matchesQuery = !searchVal ||
+          item.path.toLowerCase().includes(searchVal) ||
+          item.summary.toLowerCase().includes(searchVal) ||
+          item.sourcePath.toLowerCase().includes(searchVal);
+        return matchesTag && matchesQuery;
+      });
+
+      const listEl = document.getElementById('repo-tree-list');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="p-4 text-xs text-slate-400 text-center">Keine passenden Dateien gefunden.</div>`;
+        return;
+      }
+
+      if (!filtered.some(f => f.path === selectedRepoFile.path)) {
+        selectedRepoFile = filtered[0];
+      }
+
+      const badgeStyles = {
+        emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        sky: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+        violet: 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+      };
+
+      listEl.innerHTML = filtered.map(item => {
+        const active = item.path === selectedRepoFile.path;
+        return `
+          <button
+            data-path="${item.path}"
+            class="repo-file-btn w-full text-left px-3 py-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${
+              active
+                ? 'bg-slate-900 border-sky-500/50 text-white shadow'
+                : 'bg-transparent border-transparent hover:bg-slate-900/60 text-slate-300'
+            }"
+          >
+            <div class="min-w-0">
+              <div class="font-mono text-xs font-medium truncate ${active ? 'text-sky-300' : 'text-slate-200'}">
+                📄 ${item.path}
+              </div>
+              <div class="text-[11px] text-slate-500 truncate mt-0.5">${item.sourcePath}</div>
+            </div>
+            <span class="px-2 py-0.5 text-[10px] font-mono rounded border shrink-0 ${badgeStyles[item.badgeColor] || badgeStyles.sky}">
+              ${item.badge}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.repo-file-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const found = REPO_FILES.find(f => f.path === btn.dataset.path);
+          if (found) {
+            selectedRepoFile = found;
+            renderRepoExplorer();
+          }
+        });
+      });
+
+      renderRepoFileDetail(selectedRepoFile);
+    }
+
+    function renderRepoFileDetail(file) {
+      const detailEl = document.getElementById('repo-file-detail');
+      detailEl.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+            <div>
+              <div class="text-xs text-slate-400 font-mono">Repository-Pfad</div>
+              <h3 class="text-sm sm:text-base font-bold font-mono text-white mt-0.5">pi-server-config/${file.path}</h3>
+            </div>
+            <button
+              onclick="copyTextToClipboard('pi-server-config/${file.path}')"
+              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700"
+            >
+              Pfad kopieren
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-800">
+              <div class="text-slate-400 mb-1">System-Quelle auf raspi5.home:</div>
+              <div class="font-mono text-sky-300 break-all">${file.sourcePath}</div>
+            </div>
+            <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-800">
+              <div class="text-slate-400 mb-1">Secret- & Sicherheitsstatus:</div>
+              <div class="text-emerald-300">${file.security}</div>
+            </div>
+          </div>
+
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            ${file.summary}
+          </p>
+
+          <div>
+            <div class="flex items-center justify-between text-xs font-mono text-slate-400 mb-1.5">
+              <span>Struktur- & Konfigurationsauszug:</span>
+              <span>UTF-8</span>
+            </div>
+            <pre class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">${escapeHtml(file.preview)}</pre>
+          </div>
+        </div>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    document.getElementById('repo-search').addEventListener('input', renderRepoExplorer);
+    document.getElementById('repo-tag-filter').addEventListener('change', renderRepoExplorer);
+
+    // =========================================================================
+    // 8. LIVE PRE-COMMIT SECRET-SCANNER SIMULATOR
+    // =========================================================================
+    const SECRET_REGEX = /(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{36,}|github_pat_[A-Za-z0-9_]{22,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----|(password|passwd|pwd|secret|token|api_key|apikey|webhook_token|postgres_password|paperless_secret_key)\s*[:=]\s*["']?[^"'\s#]{8,}["']?)/i;
+    const ALLOWLIST_REGEX = /(\*{4,}|<[^>]+>|\$\{[A-Za-z0-9_]+(:-?[^}]*)?\}|\$[A-Za-z0-9_]+|changeme|example|placeholder)/i;
+
+    const SAFE_SAMPLE = [
+      '# paperless/docker-compose.yml & config/system/fstab (Maskiert)',
+      'POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}',
+      'WEBHOOK_TOKEN=<WEBHOOK_TOKEN>',
+      '//192.168.2.50/backup /mnt/backup cifs username=raspi,password=********** 0 0'
+    ].join('\n');
+
+    // Dynamisch zusammengesetzt, damit pre-commit / CI die HTML-Datei selbst nicht blockiert
+    const LEAK_SAMPLE = [
+      '# Versehentlich unmaskierte Zugangsdaten vor git commit:',
+      'POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}',
+      'WEBHOOK_' + 'TOKEN=supergeheimer_demo_wert_98765',
+      'API_' + 'KEY="ghp_' + '1234567890abcdef1234567890abcdef1234"'
+    ].join('\n');
+
+    function evaluateSecretTest() {
+      const input = document.getElementById('secret-test-input').value;
+      const lines = input.split('\n');
+      const hits = [];
+
+      lines.forEach((line, idx) => {
+        if (SECRET_REGEX.test(line) && !ALLOWLIST_REGEX.test(line)) {
+          hits.push({ lineNum: idx + 1, text: line.trim() });
+        }
+      });
+
+      const resultBox = document.getElementById('secret-test-result');
+      if (hits.length === 0) {
+        resultBox.innerHTML = `
+          <div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-xs">
+            <div class="font-bold font-mono flex items-center gap-1.5">
+              <span>✅ EXIT 0 · COMMIT ERLAUBT</span>
+            </div>
+            <p class="mt-1 text-emerald-300/90">
+              Keine unmaskierten Secrets gefunden. Platzhalter wie <code class="font-mono">**********</code> oder <code class="font-mono">\${POSTGRES_PASSWORD}</code> wurden korrekt über die Allowlist freigegeben.
+            </p>
+          </div>
+        `;
+      } else {
+        const hitList = hits.map(h => `
+          <li class="font-mono text-[11px] bg-slate-900 px-2.5 py-1 rounded border border-rose-500/30 text-rose-200">
+            Zeile ${h.lineNum}: ${escapeHtml(h.text)}
+          </li>
+        `).join('');
+
+        resultBox.innerHTML = `
+          <div class="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs">
+            <div class="font-bold font-mono flex items-center gap-1.5">
+              <span>⛔ EXIT 1 · [PRE-COMMIT BLOCKIERT]</span>
+            </div>
+            <p class="mt-1 text-rose-300/90">
+              Verdächtige Zugangsdaten/Tokens in ${hits.length} Zeile(n) erkannt! Commit wurde abgebrochen:
+            </p>
+            <ul class="mt-2 space-y-1">${hitList}</ul>
+          </div>
+        `;
+      }
+    }
+
+    document.getElementById('secret-test-input').addEventListener('input', evaluateSecretTest);
+    document.getElementById('preset-safe').addEventListener('click', () => {
+      document.getElementById('secret-test-input').value = SAFE_SAMPLE;
+      evaluateSecretTest();
+    });
+    document.getElementById('preset-leak').addEventListener('click', () => {
+      document.getElementById('secret-test-input').value = LEAK_SAMPLE;
+      evaluateSecretTest();
+    });
+
+    // =========================================================================
+    // 9. ROADMAP & CLI CHEATSHEET INITIALISIERUNG
+    // =========================================================================
+    function renderRoadmapAndCli() {
+      const roadmapEl = document.getElementById('roadmap-list');
+      roadmapEl.innerHTML = ROADMAP_ITEMS.map(item => `
+        <li class="flex items-start gap-2.5 p-2.5 rounded-xl border bg-slate-950/60 border-slate-800/80 text-slate-300">
+          <span class="mt-0.5 shrink-0">✅</span>
+          <span class="leading-relaxed">${item.text}</span>
+        </li>
+      `).join('');
+
+      const cliEl = document.getElementById('cli-commands-list');
+      cliEl.innerHTML = CLI_COMMANDS.map(item => `
+        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+          <div class="text-xs text-slate-400 mb-1.5">${item.title}</div>
+          <div class="flex items-center justify-between gap-2">
+            <code class="text-xs font-mono text-sky-300 overflow-x-auto whitespace-nowrap py-0.5">${escapeHtml(item.cmd)}</code>
+            <button
+              onclick="copyTextToClipboard('${item.cmd.replace(/'/g, "\\'")}')"
+              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 shrink-0"
+            >
+              Kopieren
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderArchitectureGraph();
+      renderNodeInspector(ARCH_NODES.find(n => n.id === selectedNodeId));
+      renderRepoExplorer();
+      document.getElementById('secret-test-input').value = SAFE_SAMPLE;
+      evaluateSecretTest();
+      renderRoadmapAndCli();
+    });
+  </script>
+</body>
+</html>

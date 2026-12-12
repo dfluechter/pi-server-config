@@ -29,6 +29,8 @@
     <a href="#verwendung">Verwendung</a>
     &middot;
     <a href="#sicherheitskonzept">Sicherheit</a>
+    ·
+    <a href="https://dfluechter.github.io/pi-server-config/visualizer.html"><strong>🌐 Interaktive Architektur</strong></a>
   </p>
 </div>
 
