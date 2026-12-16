@@ -1,0 +1,12 @@
+sudo tee /etc/systemd/system/unbound-root-hints.service > /dev/null <<'EOF'
+[Unit]
+Description=Update Unbound root hints file
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/wget -q -O /var/lib/unbound/root.hints.new https://www.internic.net/domain/named.root
+ExecStart=/bin/mv /var/lib/unbound/root.hints.new /var/lib/unbound/root.hints
+ExecStartPost=/bin/systemctl reload unbound
+User=root

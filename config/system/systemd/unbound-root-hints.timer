@@ -1,0 +1,10 @@
+[Unit]
+Description=Update Unbound root hints monthly
+Requires=unbound-root-hints.service
+
+[Timer]
+OnCalendar=monthly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

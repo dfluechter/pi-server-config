@@ -153,6 +153,12 @@ if [[ -d "$MC_SOURCE_DIR" ]]; then
     for rel_mc in "${mc_files[@]}"; do
         copy_file "${MC_SOURCE_DIR}/${rel_mc}" "${MC_DEST_DIR}/${rel_mc}"
     done
+
+    if [[ -f "${MC_DEST_DIR}/server.properties" ]]; then
+        sed -i -e 's/^management-server-secret=.*/management-server-secret=<MASKED>/' \
+               -e 's/^rcon\.password=.*/rcon.password=<MASKED>/' \
+               "${MC_DEST_DIR}/server.properties"
+    fi
 else
     log_skip "Minecraft-Verzeichnis ${MC_SOURCE_DIR} nicht gefunden."
 fi
