@@ -1,5 +1,6 @@
-<a id="readme-top"></a>
-
+<a id="readme-top" href="https://github.com/dfluechter/pi-server-config">
+  <img src="docs/assets/hero-banner.png" alt="pi-server-config Hero Banner" width="100%">
+</a>
 <div align="center">
 
 [![Validate Configs](https://github.com/dfluechter/pi-server-config/actions/workflows/validate-configs.yml/badge.svg)](https://github.com/dfluechter/pi-server-config/actions/workflows/validate-configs.yml)
