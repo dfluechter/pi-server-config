@@ -29,3 +29,40 @@ echo -e "\e[1;34mActive Cooler  :\e[0m ${fan_display}"
 echo -e "\e[1;35mArbeitsspeicher:\e[0m ${ram_info}"
 echo -e "\e[1;35mNVMe Speicher  :\e[0m ${disk_free}"
 echo -e "\e[1;36m==========================================================\e[0m"
+echo -e "\n--- Sicherheit & Wartung ---"
+# 1. UFW-Firewall prüfen
+if command -v ufw > /dev/null 2>&1; then
+   if sudo -n ufw status 2>/dev/null | grep -q "Status: active"; then
+      echo "[OK] UFW-Firewall: aktiv"
+   elif systemctl is-active --quiet ufw; then
+      echo "[OK] UFW-Dienst: aktiv (Details mit sudo ufw status)"
+   else
+      echo "[WARN] UFW-Firewall: inaktiv"
+   fi
+else
+   echo "[SKIP] UFW: nicht installiert"
+fi
+
+# 2. Fail2Ban (SSH-Schutz) prüfen
+if systemctl is-active --quiet fail2ban; then
+   banned_ips="$(sudo -n fail2ban-client status sshd 2>/dev/null | awk -F':\t' '/Currently banned/ {print $2}' || true)"
+   if [[ -n "$banned_ips" ]]; then
+      echo "[OK] Fail2Ban (sshd): aktiv (aktuell gebannt: ${banned_ips})"
+   else
+      echo "[OK] Fail2Ban (sshd): aktiv"
+   fi
+else
+   echo "[WARN] Fail2Ban: inaktiv"
+fi
+
+# 3. Unbound Root-Hints Timer prüfen
+if systemctl is-enabled --quiet unbound-root-hints.timer 2>/dev/null; then
+   next_run="$(systemctl list-timers unbound-root-hints.timer --no-pager --no-legend 2>/dev/null | awk '{print $1, $2}' || true)"
+   if systemctl is-active --quiet unbound-root-hints.timer; then
+      echo "[OK] unbound-root-hints.timer: aktiv (nächster Lauf: ${next_run:-unbekannt})"
+   else
+      echo "[WARN] unbound-root-hints.timer: aktiviert, aber aktuell nicht laufend"
+   fi
+else
+   echo "[WARN] unbound-root-hints.timer: nicht aktiviert"
+fi

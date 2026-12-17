@@ -36,7 +36,7 @@ echo -e "${BLUE}================================================================
 rm -rf "${CONFIG_DIR}/system/xorg.conf.d"
 
 # Ziel-Ordnerstruktur sicherstellen
-mkdir -p "${CONFIG_DIR}"/{system/{systemd,usr_local_bin},samba,pihole,unbound/unbound.conf.d}
+mkdir -p "${CONFIG_DIR}"/{system/{systemd,usr_local_bin,sshd_config.d},samba,pihole,unbound/unbound.conf.d,fail2ban}
 mkdir -p "${REPO_DIR}/scripts" "${PAPERLESS_DEST_DIR}"
 mkdir -p "${MC_DEST_DIR}"/{config,plugins/{Geyser-Spigot,squaremap,Chunky},worlds}
 
@@ -84,6 +84,13 @@ copy_file "/etc/hosts" "${CONFIG_DIR}/system/hosts"
 copy_file "/etc/modules" "${CONFIG_DIR}/system/modules"
 copy_file "/etc/rc.local" "${CONFIG_DIR}/system/rc.local"
 copy_file "/etc/ssh/sshd_config" "${CONFIG_DIR}/system/sshd_config"
+copy_file "/etc/ssh/sshd_config.d/01-hardening.conf" "${CONFIG_DIR}/system/sshd_config.d/01-hardening.conf"
+copy_file "/etc/fail2ban/jail.local" "${CONFIG_DIR}/fail2ban/jail.local"
+if command -v ufw >/dev/null 2>&1; then
+   sudo ufw status verbose 2>/dev/null | tee "${CONFIG_DIR}/system/ufw-status.txt" >/dev/null || true
+   log_ok "Gesichert: UFW-Regelübersicht -> config/system/ufw-status.txt"
+fi
+
 
 log_section "3. Mounts, Samba & Eigene Systemd-Dateien (ohne Symlinks)"
 if [[ -f "/etc/fstab" ]]; then

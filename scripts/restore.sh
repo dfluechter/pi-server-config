@@ -112,7 +112,7 @@ fi
 
 # 1. Basis-Pakete prüfen und installieren
 log_info "1. Prüfe Basis-Pakete..."
-PACKAGES=(git curl wget rsync jq python3 unbound samba sqlite3 ca-certificates)
+PACKAGES=(git curl wget rsync jq python3 unbound samba sqlite3 ca-certificates ufw fail2ban unattended-upgrades)
 MISSING_PKGS=()
 for pkg in "${PACKAGES[@]}"; do
   if ! dpkg -s "$pkg" >/dev/null 2>&1; then
@@ -170,6 +170,10 @@ if [ -d "$REPO_DIR/config/system/systemd" ]; then
   done
 fi
 
+log_info "3b. Stelle SSH-Hardening & Fail2Ban-Konfiguration wieder her..."
+backup_and_copy_root "$REPO_DIR/config/system/sshd_config" "/etc/ssh/sshd_config" 644
+backup_and_copy_root "$REPO_DIR/config/system/sshd_config.d/01-hardening.conf" "/etc/ssh/sshd_config.d/01-hardening.conf" 644
+backup_and_copy_root "$REPO_DIR/config/fail2ban/jail.local" "/etc/fail2ban/jail.local" 644
 # 4. Umgebung für pihole-games-webhook initialisieren (falls noch nicht vorhanden)
 if [ ! -f /etc/default/pihole-games-webhook ]; then
   log_info "4. Erzeuge initiale Umgebung /etc/default/pihole-games-webhook..."
@@ -271,6 +275,25 @@ fi
 # 10. Systemd neu laden & Dienste prüfen
 log_info "10. Lade Systemd-Konfiguration neu..."
 run_cmd sudo systemctl daemon-reload
+
+log_info "10b. Prüfe SSH-Konfiguration, aktiviere Fail2Ban &amp; UFW..."
+run_cmd sudo sshd -t
+run_cmd sudo systemctl enable --now fail2ban
+run_cmd sudo systemctl restart ssh fail2ban
+
+if command -v ufw >/dev/null 2>&1; then
+   run_cmd sudo ufw default deny incoming
+   run_cmd sudo ufw default allow outgoing
+   run_cmd sudo ufw allow from 192.168.2.0/24 to any port 22 proto tcp
+   run_cmd sudo ufw allow from fe80::/10 to any port 22 proto tcp
+   run_cmd sudo ufw allow in on tailscale0
+   run_cmd sudo ufw allow from 192.168.2.0/24 to any port 53
+   run_cmd sudo ufw allow from 192.168.2.0/24 to any port 8010 proto tcp
+   run_cmd sudo ufw allow from 192.168.2.0/24 to any port 25565 proto tcp
+   run_cmd sudo ufw allow from 192.168.2.0/24 to any port 19132
+   run_cmd sudo ufw --force enable
+fi
+
 
 echo "================================================================="
 echo "[FERTIG] Wiederherstellung abgeschlossen!"
